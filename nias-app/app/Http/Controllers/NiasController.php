@@ -909,8 +909,9 @@ class NiasController extends Controller
         $currentPath = $user->bukti_transfer_path ?? null;
         $prefix = preg_replace('/[^A-Za-z0-9_]/', '_', strtoupper($user->nama ?? 'USER')) . '_';
 
-        foreach ($disk->files('bukti_transfer') as $path) {
-            if ($currentPath !== $path && !str_starts_with(basename($path), $prefix)) {
+        foreach ($disk->allFiles('bukti_transfer') as $path) {
+            $isUserDirectoryFile = str_starts_with($path, 'bukti_transfer/' . $user->id . '/');
+            if ($currentPath !== $path && !$isUserDirectoryFile && !str_starts_with(basename($path), $prefix)) {
                 continue;
             }
             if (!$disk->exists($path)) {
@@ -1669,11 +1670,11 @@ class NiasController extends Controller
 
         $user     = Auth::user();
         $namaSlug = preg_replace('/[^A-Za-z0-9_]/', '_', strtoupper($user->nama));
-        $ts       = now()->format('Ymd_His');
+        $ts       = now()->format('Ymd_His_u');
         $ext      = $request->file('bukti_transfer')->getClientOriginalExtension();
-        $filename = "{$namaSlug}_{$ts}.{$ext}";
+        $filename = "{$namaSlug}_{$ts}_" . bin2hex(random_bytes(4)) . ".{$ext}";
 
-        $path = $request->file('bukti_transfer')->storeAs('bukti_transfer', $filename, 'local');
+        $path = $request->file('bukti_transfer')->storeAs("bukti_transfer/{$user->id}", $filename, 'local');
         $user->update(['bukti_transfer_path' => $path]);
 
         return redirect()->route('nias.index')->with('success', 'Bukti transfer berhasil diupload.');
