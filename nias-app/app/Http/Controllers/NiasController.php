@@ -130,6 +130,16 @@ class NiasController extends Controller
 
         $financeClub = $request->input('finance_club');
         $financeRole = $request->input('finance_role');
+        $request->validate([
+            'finance_start_date' => 'nullable|date_format:Y-m-d',
+            'finance_end_date' => 'nullable|date_format:Y-m-d|after_or_equal:finance_start_date',
+        ]);
+        $financeStartDate = $request->filled('finance_start_date')
+            ? Carbon::parse($request->input('finance_start_date'))->startOfDay()
+            : null;
+        $financeEndDate = $request->filled('finance_end_date')
+            ? Carbon::parse($request->input('finance_end_date'))->endOfDay()
+            : null;
 
         $financialQuery = \App\Models\User::whereNotNull('bukti_transfer_path')
             ->where('bukti_transfer_path', '!=', '')
@@ -153,19 +163,18 @@ class NiasController extends Controller
             $financialQuery->orderBy('updated_at', $financeDir);
         }
 
-        $financialRecords = $financialQuery->get()->filter(function ($u) {
-            $path = $u->bukti_transfer_path ?? null;
-            return $path && Storage::disk('local')->exists($path);
+        $financialRecords = $financialQuery->get()->filter(function ($u) use ($financeStartDate, $financeEndDate) {
+            return $this->financeEvidencePaths($u, $financeStartDate, $financeEndDate) !== [];
         });
 
-        $financeClubOptions = \App\Models\User::query()
+        $financeClubOptions = \App\Models\Nias::canonicalClubNames(\App\Models\User::query()
             ->whereIn('role', ['regular', 'admin'])
             ->whereNotNull('namaclub')
             ->where('namaclub', '!=', '')
             ->whereNotIn('namaclub', \App\Models\InactiveClub::query()->select('NAMACLUB'))
             ->distinct()
             ->orderBy('namaclub', 'asc')
-            ->pluck('namaclub');
+            ->pluck('namaclub'));
 
         // ── Data untuk tab Daftar NIAS Baru (create form) ─────────
         $domisilis = array_keys(Nias::$domisiliLookup);
@@ -206,6 +215,7 @@ class NiasController extends Controller
         return view('nias.index', compact(
             'records', 'sentRecords', 'totalSemua', 'totalBaru', 'totalUpdate',
             'isNiasOpen', 'tarifNias', 'hasBukti', 'financialRecords', 'financeSort', 'financeDir', 'financeClub', 'financeRole', 'financeClubOptions',
+            'financeStartDate', 'financeEndDate',
             'domisilis', 'userClub', 'allClubs', 'userRole', 'expiredDate',
             'existingNias', 'existingNames', 'existingNiasMyClub', 'existingNamesMyClub'
         ));
@@ -892,12 +902,85 @@ class NiasController extends Controller
     // -------------------------------------------------------------------------
     // EXPORT BUKTI TRANSFER — ZIP semua file bukti transfer dengan ringkasan
     // -------------------------------------------------------------------------
+    private function financeEvidencePaths($user, ?Carbon $start = null, ?Carbon $end = null): array
+    {
+        $disk = Storage::disk('local');
+        $paths = [];
+        $currentPath = $user->bukti_transfer_path ?? null;
+        $prefix = preg_replace('/[^A-Za-z0-9_]/', '_', strtoupper($user->nama ?? 'USER')) . '_';
+
+        foreach ($disk->files('bukti_transfer') as $path) {
+            if ($currentPath !== $path && !str_starts_with(basename($path), $prefix)) {
+                continue;
+            }
+            if (!$disk->exists($path)) {
+                continue;
+            }
+
+            $uploadedAt = Carbon::createFromTimestamp($disk->lastModified($path));
+            if ($start && $uploadedAt->lt($start)) {
+                continue;
+            }
+            if ($end && $uploadedAt->gt($end)) {
+                continue;
+            }
+            $paths[$path] = $uploadedAt;
+        }
+
+        return array_keys($paths);
+    }
+
+    public function downloadUserBuktiTransferZip(Request $request, $userId)
+    {
+        if (Auth::user()->role !== 'admin') {
+            abort(403, 'Hanya admin yang dapat mengunduh bukti transfer.');
+        }
+
+        $request->validate([
+            'finance_start_date' => 'nullable|date_format:Y-m-d',
+            'finance_end_date' => 'nullable|date_format:Y-m-d|after_or_equal:finance_start_date',
+        ]);
+        $start = $request->filled('finance_start_date')
+            ? Carbon::parse($request->input('finance_start_date'))->startOfDay()
+            : null;
+        $end = $request->filled('finance_end_date')
+            ? Carbon::parse($request->input('finance_end_date'))->endOfDay()
+            : null;
+        $user = \App\Models\User::findOrFail($userId);
+        $paths = $this->financeEvidencePaths($user, $start, $end);
+
+        if ($paths === []) {
+            return back()->with('error', 'Tidak ada bukti transfer pada rentang tanggal yang dipilih.');
+        }
+
+        $tmpZip = tempnam(sys_get_temp_dir(), 'user_bukti_zip_') . '.zip';
+        $zip = new \ZipArchive();
+        if ($zip->open($tmpZip, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            return back()->with('error', 'Gagal membuat ZIP bukti transfer.');
+        }
+
+        foreach ($paths as $index => $path) {
+            $name = preg_replace('/[^A-Za-z0-9_.-]/', '_', basename($path));
+            $zip->addFile(Storage::disk('local')->path($path), sprintf('%02d_%s', $index + 1, $name));
+        }
+        $zip->close();
+
+        $slug = preg_replace('/[^A-Za-z0-9_]/', '_', strtoupper($user->nama ?? 'user'));
+        return response()->download($tmpZip, "BuktiTransfer_{$slug}.zip", [
+            'Content-Type' => 'application/zip',
+        ])->deleteFileAfterSend(true);
+    }
+
     public function exportBuktiTransferZip(Request $request)
     {
         if (Auth::user()->role !== 'admin') {
             abort(403, 'Hanya admin yang dapat mengekspor bukti transfer.');
         }
 
+        $request->validate([
+            'finance_start_date' => 'nullable|date_format:Y-m-d',
+            'finance_end_date' => 'nullable|date_format:Y-m-d|after_or_equal:finance_start_date',
+        ]);
         $query = \App\Models\User::query()
             ->whereIn('role', ['regular', 'admin'])
             ->whereNotNull('bukti_transfer_path')
@@ -912,10 +995,13 @@ class NiasController extends Controller
         }
 
         $users = $query->orderBy('updated_at', 'desc')->get();
-        $eligibleUsers = $users->filter(function ($user) {
-            $path = $user->bukti_transfer_path ?? null;
-            return $path && Storage::disk('local')->exists($path);
-        });
+        $start = $request->filled('finance_start_date')
+            ? Carbon::parse($request->input('finance_start_date'))->startOfDay()
+            : null;
+        $end = $request->filled('finance_end_date')
+            ? Carbon::parse($request->input('finance_end_date'))->endOfDay()
+            : null;
+        $eligibleUsers = $users->filter(fn ($user) => $this->financeEvidencePaths($user, $start, $end) !== []);
 
         if ($eligibleUsers->isEmpty()) {
             return redirect()->route('nias.index')->with('error', 'Tidak ada bukti transfer yang bisa diekspor dengan filter saat ini.');
@@ -950,12 +1036,16 @@ class NiasController extends Controller
         $totalAmount = 0;
 
         foreach ($eligibleUsers as $index => $user) {
-            $buktiPath = $user->bukti_transfer_path;
-            $storagePath = Storage::disk('local')->path($buktiPath);
-            $ext = pathinfo($storagePath, PATHINFO_EXTENSION);
+            $evidencePaths = $this->financeEvidencePaths($user, $start, $end);
             $clubSlug = preg_replace('/[^A-Za-z0-9_]/', '_', $user->namaclub ?? 'club');
             $safeName = sprintf('%02d_%s_%s', $index + 1, $clubSlug, preg_replace('/[^A-Za-z0-9_]/', '_', ($user->nama ?? 'user')));
-            $zip->addFile($storagePath, 'bukti_transfer/' . $safeName . '.' . $ext);
+            foreach ($evidencePaths as $fileIndex => $evidencePath) {
+                $ext = pathinfo($evidencePath, PATHINFO_EXTENSION);
+                $zip->addFile(
+                    Storage::disk('local')->path($evidencePath),
+                    'bukti_transfer/' . $safeName . '/' . sprintf('%02d_%s.%s', $fileIndex + 1, $safeName, $ext)
+                );
+            }
 
             // Hitungan NIAS_STRUCT + penyesuaian manual (AppSetting 'nias_finance_adjustment')
             $counts = \App\Models\Nias::financeCounts($user->id);
@@ -977,7 +1067,7 @@ class NiasController extends Controller
                 $updateCount,
                 $newCount + $updateCount,
                 $amount,
-                $safeName . '.' . $ext,
+                implode(', ', array_map('basename', $evidencePaths)),
             ];
         }
 
@@ -1025,7 +1115,7 @@ class NiasController extends Controller
         );
 
         return redirect()
-            ->route('nias.index', $request->only(['finance_club', 'finance_role', 'finance_sort', 'finance_dir']) + ['tab' => 'keuangan'])
+            ->route('nias.index', $request->only(['finance_club', 'finance_role', 'finance_sort', 'finance_dir', 'finance_start_date', 'finance_end_date']) + ['tab' => 'keuangan'])
             ->with('success', 'Penyesuaian berhasil disimpan.');
     }
 
@@ -1243,12 +1333,10 @@ class NiasController extends Controller
             // Dropdown = semua club master (MSTCLUB via Nias::$clubLookup) +
             // club yang muncul di data atlet existing, supaya club tanpa atlet
             // sekalipun tetap bisa dipilih sebagai parameter filter.
-            $allClubs = collect(Nias::activeClubNames())
-                ->concat(NiasExisting::distinct()->orderBy('NAMACLUB')->pluck('NAMACLUB'))
-                ->unique()
-                ->filter()
-                ->sort()
-                ->values();
+            $allClubs = collect(Nias::canonicalClubNames(
+                collect(Nias::activeClubNames())
+                    ->concat(NiasExisting::distinct()->orderBy('NAMACLUB')->pluck('NAMACLUB'))
+            ));
         } else {
             $query->where('NAMACLUB', $namaclub);
             $allClubs = collect();
@@ -1581,14 +1669,9 @@ class NiasController extends Controller
 
         $user     = Auth::user();
         $namaSlug = preg_replace('/[^A-Za-z0-9_]/', '_', strtoupper($user->nama));
-        $ts       = now()->format('Ymd_Hi');
+        $ts       = now()->format('Ymd_His');
         $ext      = $request->file('bukti_transfer')->getClientOriginalExtension();
         $filename = "{$namaSlug}_{$ts}.{$ext}";
-
-        // Hapus file lama jika ada
-        if ($user->bukti_transfer_path && Storage::disk('local')->exists($user->bukti_transfer_path)) {
-            Storage::disk('local')->delete($user->bukti_transfer_path);
-        }
 
         $path = $request->file('bukti_transfer')->storeAs('bukti_transfer', $filename, 'local');
         $user->update(['bukti_transfer_path' => $path]);

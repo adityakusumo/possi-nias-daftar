@@ -143,6 +143,7 @@ Route::middleware('auth')->group(function () {
 
     // Keep distinct non-conflicting URIs to avoid collision with /nias/bukti-transfer/{userId}
     Route::get('/nias/export-bukti-transfer', [NiasController::class, 'exportBuktiTransferZip'])->name('nias.export-bukti-transfer');
+    Route::get('/nias/{userId}/download-bukti-transfer', [NiasController::class, 'downloadUserBuktiTransferZip'])->name('nias.download-bukti-transfer');
     Route::get('/nias/bukti-transfer/{userId}', [NiasController::class, 'serveBuktiTransfer'])->name('nias.serve-bukti');
     Route::get('/nias/{id}/file/{col}', [NiasController::class, 'serveFile'])->name('nias.file');
 

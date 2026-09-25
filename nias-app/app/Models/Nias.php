@@ -72,7 +72,33 @@ class Nias extends Model
 
     public static function activeClubNames(): array
     {
-        return array_keys(self::activeClubLookup());
+        return array_values(array_filter(
+            array_keys(self::activeClubLookup()),
+            fn (string $name) => self::canonicalClubName($name) === $name
+        ));
+    }
+
+    public static function canonicalClubName(?string $name): ?string
+    {
+        $name = $name === null ? null : trim($name);
+        if ($name === null || $name === '') {
+            return $name;
+        }
+
+        return strtoupper($name) === 'OSING AQUATIQ DIVING CLUB'
+            ? 'OSING AQUATIC DIVING CLUB'
+            : $name;
+    }
+
+    public static function canonicalClubNames(iterable $names): array
+    {
+        return collect($names)
+            ->map(fn ($name) => self::canonicalClubName($name))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
     }
 
     /**

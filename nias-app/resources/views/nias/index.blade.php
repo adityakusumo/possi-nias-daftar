@@ -266,7 +266,17 @@
                         dari <strong>{{ $records->total() }}</strong> data
                     @endif
                 </small>
-                {{ $records->links() }}
+                @if($records->hasPages())
+                    <nav aria-label="Halaman data NIAS">
+                        <ul class="pagination pagination-sm mb-0">
+                            @foreach($records->getUrlRange(1, $records->lastPage()) as $page => $url)
+                                <li class="page-item {{ $page == $records->currentPage() ? 'active' : '' }}">
+                                    <a class="page-link" href="{{ $url }}">{{ $page }}</a>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </nav>
+                @endif
             </div>
 
         </div>
@@ -536,7 +546,17 @@
                         Menampilkan {{ $sentRecords->firstItem() }}–{{ $sentRecords->lastItem() }}
                         dari <strong>{{ $sentRecords->total() }}</strong> data terkirim
                     </small>
-                    {{ $sentRecords->links() }}
+                    @if($sentRecords->hasPages())
+                        <nav aria-label="Halaman data NIAS terkirim">
+                            <ul class="pagination pagination-sm mb-0">
+                                @foreach($sentRecords->getUrlRange(1, $sentRecords->lastPage()) as $page => $url)
+                                    <li class="page-item {{ $page == $sentRecords->currentPage() ? 'active' : '' }}">
+                                        <a class="page-link" href="{{ $url }}">{{ $page }}</a>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </nav>
+                    @endif
                 </div>
 
             </div>
@@ -878,6 +898,7 @@
         </div>
         <div class="card-body p-3">
             <form method="GET" action="{{ route('nias.index') }}" class="row g-2 align-items-end mb-3">
+                <input type="hidden" name="tab" value="keuangan">
                 <div class="col-md-3">
                     <label class="form-label small fw-semibold mb-1">Klub</label>
                     <select name="finance_club" class="form-select form-select-sm">
@@ -909,13 +930,23 @@
                         <option value="asc" {{ $financeDir === 'asc' ? 'selected' : '' }}>Terlama dulu</option>
                     </select>
                 </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Tanggal mulai</label>
+                    <input type="date" name="finance_start_date" class="form-control form-control-sm"
+                           value="{{ $financeStartDate?->format('Y-m-d') }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Tanggal akhir</label>
+                    <input type="date" name="finance_end_date" class="form-control form-control-sm"
+                           value="{{ $financeEndDate?->format('Y-m-d') }}">
+                </div>
                 <div class="col-md-2 d-flex gap-2">
                     <button type="submit" class="btn btn-sm btn-primary">Filter</button>
-                    <a href="{{ route('nias.index') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+                    <a href="{{ route('nias.index', ['tab' => 'keuangan']) }}" class="btn btn-sm btn-outline-secondary">Reset</a>
                 </div>
             </form>
             <div class="d-flex justify-content-end mb-3">
-                <a href="{{ route('nias.export-bukti-transfer', request()->only(['finance_club','finance_role','finance_sort','finance_dir'])) }}" class="btn btn-success btn-sm">
+                <a href="{{ route('nias.export-bukti-transfer', request()->only(['finance_club','finance_role','finance_sort','finance_dir','finance_start_date','finance_end_date'])) }}" class="btn btn-success btn-sm">
                     <i class="bi bi-download me-1"></i>Export ZIP
                 </a>
             </div>
@@ -934,7 +965,7 @@
                             <th>Jumlah NIAS Update</th>
                             <th>Nominal (Rp)</th>
                             <th>Penyesuaian</th>
-                            <th>Bukti Transfer</th>
+                            <th>Download Bukti Transfer</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -984,7 +1015,7 @@
                                           class="d-flex align-items-center gap-1">
                                         @csrf
                                         <input type="hidden" name="user_id" value="{{ $u->id }}">
-                                        @foreach(request()->only(['finance_club', 'finance_role', 'finance_sort', 'finance_dir']) as $fKey => $fVal)
+                                        @foreach(request()->only(['finance_club', 'finance_role', 'finance_sort', 'finance_dir', 'finance_start_date', 'finance_end_date']) as $fKey => $fVal)
                                             <input type="hidden" name="{{ $fKey }}" value="{{ $fVal }}">
                                         @endforeach
                                         <input type="number" name="baru" min="0" step="1"
@@ -1002,9 +1033,9 @@
                                     </form>
                                 </td>
                                 <td>
-                                    <a href="{{ route('nias.serve-bukti', $u->id) }}" target="_blank"
+                                    <a href="{{ route('nias.download-bukti-transfer', [$u->id] + request()->only(['finance_start_date', 'finance_end_date'])) }}"
                                        class="btn btn-sm btn-outline-primary">
-                                        <i class="bi bi-eye me-1"></i>Lihat
+                                        <i class="bi bi-download me-1"></i>Download
                                     </a>
                                 </td>
                             </tr>

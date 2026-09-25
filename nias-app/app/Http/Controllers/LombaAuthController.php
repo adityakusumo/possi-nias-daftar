@@ -226,12 +226,12 @@ class LombaAuthController extends Controller
                     'label' => strtoupper(trim($k->JENIS)) . ' ' . strtoupper(trim($k->NAMAKOTA)),
                 ];
             })->sortBy('label');
-        $clubList = \App\Models\NiasExisting::select('NAMACLUB')
+        $clubList = \App\Models\Nias::canonicalClubNames(\App\Models\NiasExisting::select('NAMACLUB')
             ->whereNotNull('NAMACLUB')
             ->where('NAMACLUB', '!=', '')
             ->distinct()
             ->orderBy('NAMACLUB')
-            ->pluck('NAMACLUB');
+            ->pluck('NAMACLUB'));
 
         // Indonesian provinces
         $provinsiList = [
