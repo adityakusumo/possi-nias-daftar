@@ -113,6 +113,49 @@ class NiasController extends Controller
         $sentRecords = $sentQuery->orderBy('sent_at', 'desc')
             ->paginate(10, ['*'], 'sent_page');
 
+        foreach ($sentRecords as $sentRecord) {
+            if ((int) $sentRecord->STATUS !== self::STATUS_DISETUJUI
+                || $sentRecord->is_update
+                || !$sentRecord->NAMA
+                || !$sentRecord->GENDER
+                || !$sentRecord->TGLLAHIR
+                || !$sentRecord->NAMACLUB) {
+                $sentRecord->setAttribute('display_nonias', $sentRecord->NONIAS);
+                continue;
+            }
+
+            $genderValues = strtoupper($sentRecord->GENDER) === 'L'
+                ? ['L', 'PA']
+                : ['P', 'PI'];
+            $dob = $sentRecord->TGLLAHIR->format('Y-m-d');
+            $club = strtoupper(trim(Nias::canonicalClubName($sentRecord->NAMACLUB) ?? ''));
+            $nik = trim((string) ($sentRecord->NIK ?? ''));
+
+            $matches = NiasExisting::withoutGlobalScopes()
+                ->whereRaw('LOWER(TRIM(NAMA)) = ?', [mb_strtolower(trim($sentRecord->NAMA))])
+                ->whereIn(DB::raw('UPPER(TRIM(GENDER))'), $genderValues)
+                ->whereDate('TGLLAHIR', $dob)
+                ->get(['NONIAS', 'NAMACLUB', 'NIK'])
+                ->filter(function ($existing) use ($club, $nik) {
+                    $existingClub = strtoupper(trim(Nias::canonicalClubName($existing->NAMACLUB) ?? ''));
+                    if ($existingClub !== $club) {
+                        return false;
+                    }
+
+                    $existingNik = trim((string) ($existing->NIK ?? ''));
+                    return $nik === '' || $existingNik === '' || hash_equals($nik, $existingNik);
+                })
+                ->pluck('NONIAS')
+                ->filter()
+                ->unique()
+                ->values();
+
+            $sentRecord->setAttribute(
+                'display_nonias',
+                $matches->count() === 1 ? $matches->first() : $sentRecord->NONIAS
+            );
+        }
+
         // Hitung total untuk tab badge — admin tanpa filter user_id
         $isAdmin    = $user->role === 'admin';
         $baseQuery  = $isAdmin ? Nias::where('is_sent', false) : Nias::where('user_id', $user->id)->where('is_sent', false);
@@ -212,12 +255,19 @@ class NiasController extends Controller
             ->pluck('NAMA')
             ->toArray();
 
+        $regulationPath = resource_path('docs/peraturan_mutasi_atlet_koni.txt');
+        $regulationText = file_get_contents($regulationPath);
+        if ($regulationText === false) {
+            throw new \RuntimeException("Unable to read KONI regulation text: {$regulationPath}");
+        }
+
         return view('nias.index', compact(
             'records', 'sentRecords', 'totalSemua', 'totalBaru', 'totalUpdate',
             'isNiasOpen', 'tarifNias', 'hasBukti', 'financialRecords', 'financeSort', 'financeDir', 'financeClub', 'financeRole', 'financeClubOptions',
             'financeStartDate', 'financeEndDate',
             'domisilis', 'userClub', 'allClubs', 'userRole', 'expiredDate',
-            'existingNias', 'existingNames', 'existingNiasMyClub', 'existingNamesMyClub'
+            'existingNias', 'existingNames', 'existingNiasMyClub', 'existingNamesMyClub',
+            'regulationText'
         ));
     }
 
@@ -655,6 +705,32 @@ class NiasController extends Controller
     // -------------------------------------------------------------------------
     // DESTROY SENT SELECTED — admin only
     // -------------------------------------------------------------------------
+    public function accSentSelected(Request $request)
+    {
+        if (Auth::user()->role !== 'admin') {
+            abort(403);
+        }
+
+        $data = $request->validate([
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'required|integer|distinct',
+        ]);
+
+        $updated = Nias::whereIn('ID', $data['ids'])
+            ->where('is_sent', true)
+            ->whereIn('STATUS', [self::STATUS_PENDING, self::STATUS_TERKIRIM])
+            ->where('has_possible_duplicate', false)
+            ->update(['STATUS' => self::STATUS_DISETUJUI]);
+
+        if ($updated === 0) {
+            return redirect()->route('nias.index')
+                ->with('error', 'Tidak ada data terpilih yang memenuhi syarat untuk di-ACC.');
+        }
+
+        return redirect()->route('nias.index')
+            ->with('success', "{$updated} data terkirim berhasil di-ACC.");
+    }
+
     public function destroySentSelected(Request $request)
     {
         $ids = $request->input('ids', []);

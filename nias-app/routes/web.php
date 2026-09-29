@@ -172,6 +172,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/nias-all',          [NiasController::class, 'destroyAll'])->name('nias.destroy-all');
     Route::delete('/nias-sent-selected',[NiasController::class, 'destroySentSelected'])->name('nias.destroy-sent-selected');
     Route::delete('/nias-sent-all',     [NiasController::class, 'destroySentAll'])->name('nias.destroy-sent-all');
+    Route::post('/nias-sent-acc-selected', [NiasController::class, 'accSentSelected'])->name('nias.acc-sent-selected');
     Route::post('/nias/send-email', [NiasController::class, 'sendEmail'])->name('nias.send-email');
     Route::post('/nias/{id}/acc',         [NiasController::class, 'acc'])->name('nias.acc');
     Route::post('/nias/{id}/reject',      [NiasController::class, 'reject'])->name('nias.reject');

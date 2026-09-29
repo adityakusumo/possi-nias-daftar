@@ -400,6 +400,11 @@
                     <div class="d-flex align-items-center gap-2">
                         <input type="checkbox" id="chk_sent_all" class="form-check-input mt-0" title="Pilih semua">
                         <span id="sent_selected_count" class="text-muted small">0 dipilih</span>
+                        <button type="button" id="btn_acc_sent_selected"
+                                class="btn btn-sm btn-outline-success d-none"
+                                onclick="confirmAccSentSelected()">
+                            <i class="bi bi-check-circle me-1"></i>ACC Dipilih
+                        </button>
                         <button type="button" id="btn_delete_sent_selected"
                                 class="btn btn-sm btn-outline-danger d-none"
                                 onclick="confirmDeleteSentSelected()">
@@ -414,6 +419,10 @@
                 <form id="form_delete_sent_selected" method="POST"
                       action="{{ route('nias.destroy-sent-selected') }}" style="display:none;">
                     @csrf @method('DELETE')
+                </form>
+                <form id="form_acc_sent_selected" method="POST"
+                      action="{{ route('nias.acc-sent-selected') }}" style="display:none;">
+                    @csrf
                 </form>
                 <form id="form_delete_sent_all" method="POST"
                       action="{{ route('nias.destroy-sent-all') }}" style="display:none;">
@@ -453,7 +462,7 @@
                                     </td>
                                     @endif
                                     <td class="text-muted small">{{ $sentRecords->firstItem() + $loop->index }}</td>
-                                    <td><code class="small">{{ $r->NONIAS ?? '—' }}</code></td>
+                                    <td><code class="small">{{ $r->display_nonias ?? $r->NONIAS ?? '—' }}</code></td>
                                     <td class="fw-semibold">
                                         {{ $r->NAMA }}
                                         @if($r->is_update)
@@ -820,6 +829,16 @@
                                         <label class="form-check-label" for="mutasi_tidak">Tidak</label>
                                     </div>
                                 </div>
+                                <div id="wrapper_peraturan_mutasi_koni" class="mt-3" style="display:none;">
+                                    <button type="button" id="btn_peraturan_mutasi_koni"
+                                            class="btn btn-outline-primary btn-sm"
+                                            data-bs-toggle="modal" data-bs-target="#modalPeraturanMutasiKoni">
+                                        <i class="bi bi-file-earmark-text me-1"></i>Peraturan Mutasi KONI
+                                    </button>
+                                    <div class="form-text text-danger">
+                                        Baca dan konfirmasi Peraturan KONI sebelum menyimpan update mutasi luar Jawa Timur.
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -878,6 +897,32 @@
         </div>
     </div>
 </div>{{-- /panel-update --}}
+
+<div class="modal fade" id="modalPeraturanMutasiKoni" tabindex="-1" aria-labelledby="modalPeraturanMutasiKoniLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="modalPeraturanMutasiKoniLabel">
+                    <i class="bi bi-file-earmark-text me-2"></i>Peraturan Mutasi KONI
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning">
+                    Mutasi dari/ke luar Jawa Timur diharuskan memenuhi Pasal 79.
+                </div>
+                <div class="border rounded bg-light p-3 mb-0"
+                     style="max-height:65vh;overflow-y:auto;">{!! nl2br(e($regulationText)) !!}</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Tutup</button>
+                <button type="button" id="btn_konfirmasi_peraturan_mutasi" class="btn btn-primary">
+                    <i class="bi bi-check-circle me-1"></i>Saya telah membaca Peraturan KONI
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 
 @if(Auth::user()->role === 'admin')
 <div class="tab-pane fade" id="panel-keuangan" role="tabpanel" aria-labelledby="tab-keuangan">
@@ -1306,12 +1351,31 @@
                 const domisiliSuffix = domisiliRequired ? ' (KK Terbaru)' : ' (KK)';
                 $('#panel-update #label_jenisdom').html('Jenis Wilayah' + domisiliSuffix + ' <span class="text-danger">*</span>');
                 $('#panel-update #label_kotadom').html('Nama Kota/Kab' + domisiliSuffix + ' <span class="text-danger">*</span>');
+                updatePeraturanMutasiVisibility(tipe);
+            }
+
+            let peraturanMutasiAcknowledged = false;
+            function updatePeraturanMutasiVisibility(tipe) {
+                const requiresRegulation = ['update_domisili', 'update_all'].includes(tipe)
+                    && $('#panel-update input[name="mutasi_luar_jatim"]:checked').val() === 'ya';
+                $('#wrapper_peraturan_mutasi_koni').toggle(requiresRegulation);
+                if (!requiresRegulation) peraturanMutasiAcknowledged = false;
             }
 
             applyTipe('');
 
             $('#panel-update #tipe_update').on('change', function () {
                 applyTipe($(this).val());
+            });
+
+            $('#panel-update input[name="mutasi_luar_jatim"]').on('change', function () {
+                peraturanMutasiAcknowledged = false;
+                updatePeraturanMutasiVisibility($('#panel-update #tipe_update').val());
+            });
+
+            $('#btn_konfirmasi_peraturan_mutasi').on('click', function () {
+                peraturanMutasiAcknowledged = true;
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('modalPeraturanMutasiKoni')).hide();
             });
 
             $('#panel-update form').on('submit', function (e) {
@@ -1329,6 +1393,24 @@
                     return;
                 }
                 $('#panel-update #tipe_update').removeClass('is-invalid');
+
+                const needsRegulation = ['update_domisili', 'update_all'].includes(tipe)
+                    && $('#panel-update input[name="mutasi_luar_jatim"]:checked').val() === 'ya';
+                if (needsRegulation && !peraturanMutasiAcknowledged) {
+                    e.preventDefault();
+                    Swal.fire({
+                        title: 'Peraturan Mutasi KONI Wajib Dibaca',
+                        text: 'Tekan tombol Peraturan Mutasi KONI dan konfirmasikan bahwa Anda telah membaca Pasal 79 sebelum menyimpan update.',
+                        icon: 'warning',
+                        confirmButtonColor: '#0d6efd',
+                        confirmButtonText: 'Lihat Peraturan',
+                    }).then((result) => {
+                        if (result.isConfirmed) {
+                            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalPeraturanMutasiKoni')).show();
+                        }
+                    });
+                    return;
+                }
 
                 if (!e.isDefaultPrevented()) {
                     e.preventDefault();
@@ -1451,9 +1533,11 @@
                 const checked = document.querySelectorAll('.chk_sent_row:checked');
                 const count = checked.length;
                 const el = document.getElementById('sent_selected_count');
-                const btn = document.getElementById('btn_delete_sent_selected');
+                const deleteBtn = document.getElementById('btn_delete_sent_selected');
+                const accBtn = document.getElementById('btn_acc_sent_selected');
                 if (el) el.textContent = count + ' dipilih';
-                if (btn) btn.classList.toggle('d-none', count === 0);
+                if (deleteBtn) deleteBtn.classList.toggle('d-none', count === 0);
+                if (accBtn) accBtn.classList.toggle('d-none', count === 0);
             }
 
             window.confirmDeleteSentOne = function (nama, url) {
@@ -1483,6 +1567,29 @@
                     if (result.isConfirmed) {
                         const form = document.getElementById('form_acc_sent');
                         form.action = url; form.submit();
+                    }
+                });
+            };
+
+            window.confirmAccSentSelected = function () {
+                const ids = [...document.querySelectorAll('.chk_sent_row:checked')].map(c => c.value);
+                if (!ids.length) return;
+                Swal.fire({
+                    title: 'ACC ' + ids.length + ' Data Terpilih?',
+                    html: 'Data yang memenuhi syarat akan disetujui. Data yang sudah diproses atau berstatus CAUTION tidak akan diubah.',
+                    icon: 'question', showCancelButton: true,
+                    confirmButtonColor: '#198754', cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Ya, ACC Dipilih!', cancelButtonText: 'Batal',
+                }).then(result => {
+                    if (result.isConfirmed) {
+                        const form = document.getElementById('form_acc_sent_selected');
+                        form.querySelectorAll('input[name="ids[]"]').forEach(el => el.remove());
+                        ids.forEach(id => {
+                            const input = document.createElement('input');
+                            input.type = 'hidden'; input.name = 'ids[]'; input.value = id;
+                            form.appendChild(input);
+                        });
+                        form.submit();
                     }
                 });
             };
