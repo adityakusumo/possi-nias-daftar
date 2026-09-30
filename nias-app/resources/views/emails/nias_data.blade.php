@@ -60,8 +60,10 @@
         @endif
 
         @if($zipSavedTo)
+            {{-- Lokasi penyimpanan ZIP sengaja TIDAK dicantumkan di email: penerima
+                 Cc (klub) tidak perlu tahu detail internal folder Syncthing.
+                 Info lokasi tetap tampil di halaman admin setelah pengiriman. --}}
             <p><strong>File ZIP tidak dilampirkan karena ukurannya melebihi 25 MB.</strong></p>
-            <p>ZIP disimpan di folder Syncthing <strong>DBNIAS/{{ $zipSavedTo }}</strong>.</p>
             <p>Nama file: <strong>{{ $zipFilename }}</strong></p>
         @else
             <p>File ZIP terlampir berisi:</p>
