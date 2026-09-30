@@ -1300,14 +1300,15 @@ class NiasController extends Controller
                     $sentCount += $clubRecords->count();
                     $sentClubs[] = $clubRecords->first()->NAMACLUB;
                 } catch (\Throwable $e) {
-                    \Log::error('Admin selected NIAS email submission failed.', [
+                    $this->safeError('Admin selected NIAS email submission failed.', [
                         'admin_user_id' => $user->id,
                         'owner_user_id' => $clubUser->id,
                         'club' => $clubUser->namaclub,
                         'record_ids' => $clubRecords->modelKeys(),
                         'exception' => $e->getMessage(),
                     ]);
-                    $failedClubs[] = $clubUser->namaclub . ' (data tetap belum terkirim)';
+                    $failedClubs[] = $clubUser->namaclub . ' (data tetap belum terkirim: '
+                        . \Illuminate\Support\Str::limit($e->getMessage(), 200) . ')';
                 }
             }
 
@@ -1337,17 +1338,37 @@ class NiasController extends Controller
         try {
             $message = $this->sendNiasRecordsEmail($request, $user, $allRecords);
         } catch (\Throwable $e) {
-            \Log::error('NIAS email submission failed.', [
+            $this->safeError('NIAS email submission failed.', [
                 'user_id' => $user->id,
                 'club' => $user->namaclub,
                 'record_ids' => $allRecords->modelKeys(),
                 'exception' => $e->getMessage(),
             ]);
             return redirect()->route('nias.index')
-                ->with('error', 'Gagal mengirim email. Data tetap belum terkirim; silakan coba lagi atau hubungi admin.');
+                ->with('error', 'Gagal mengirim email: '
+                    . \Illuminate\Support\Str::limit($e->getMessage(), 200)
+                    . ' Data tetap belum terkirim; silakan coba lagi atau hubungi admin.');
         }
 
         return redirect()->route('nias.index')->with('success', $message);
+    }
+
+    /**
+     * Log an error without letting a logging failure break the request.
+     *
+     * storage/logs can be unwritable (wrong owner/mode). Monolog then throws
+     * while opening the stream, which turns a *handled* error into an uncaught
+     * exception — i.e. an opaque HTTP 500 instead of the intended message.
+     * Reporting must never be able to do that, so failures are swallowed here
+     * and the caller still returns its user-facing result.
+     */
+    private function safeError(string $message, array $context = []): void
+    {
+        try {
+            \Log::error($message, $context);
+        } catch (\Throwable $e) {
+            // Intentionally ignored: logging must not escalate the error.
+        }
     }
 
     private function sendNiasRecordsEmail(
@@ -1490,14 +1511,22 @@ class NiasController extends Controller
 
                 $zipSavedTo = "nias_submissions/{$zipFilename}";
             } catch (\Throwable $e) {
-                \Log::error('Failed to save oversized NIAS ZIP to Syncthing folder.', [
+                $this->safeError('Failed to save oversized NIAS ZIP to Syncthing folder.', [
                     'user_id' => $user->id,
                     'club' => $namaclub,
+                    'target' => config('filesystems.disks.nias_syncthing.root'),
                     'exception' => $e->getMessage(),
                 ]);
                 @unlink($tmpZip);
 
-                throw new \RuntimeException('ZIP melebihi 25 MB tetapi gagal disimpan ke folder Syncthing.', 0, $e);
+                throw new \RuntimeException(
+                    'ZIP melebihi 25 MB dan gagal disimpan ke folder Syncthing ('
+                    . config('filesystems.disks.nias_syncthing.root')
+                    . '). Pastikan folder tersebut bisa ditulis oleh web server. Penyebab: '
+                    . $e->getMessage(),
+                    0,
+                    $e
+                );
             }
         }
 
