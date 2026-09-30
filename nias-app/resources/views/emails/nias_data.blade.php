@@ -59,12 +59,18 @@
         <div class="keterangan">{{ $keterangan }}</div>
         @endif
 
-        <p>File ZIP terlampir berisi:</p>
-        <ul>
-            <li>CSV data atlet daftar baru</li>
-            <li>CSV data atlet update/perpanjang</li>
-            <li>Dokumen pendukung (KK, Foto, SK Mutasi, dll)</li>
-        </ul>
+        @if($zipSavedTo)
+            <p><strong>File ZIP tidak dilampirkan karena ukurannya melebihi 25 MB.</strong></p>
+            <p>ZIP disimpan di folder Syncthing <strong>DBNIAS/{{ $zipSavedTo }}</strong>.</p>
+            <p>Nama file: <strong>{{ $zipFilename }}</strong></p>
+        @else
+            <p>File ZIP terlampir berisi:</p>
+            <ul>
+                <li>CSV data atlet daftar baru</li>
+                <li>CSV data atlet update/perpanjang</li>
+                <li>Dokumen pendukung (KK, Foto, SK Mutasi, dll)</li>
+            </ul>
+        @endif
 
         <div class="footer">
             Email ini dikirim otomatis oleh sistem NIAS POSSI Jawa Timur.<br>

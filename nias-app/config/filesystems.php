@@ -38,6 +38,13 @@ return [
             'report' => false,
         ],
 
+        'nias_syncthing' => [
+            'driver' => 'local',
+            'root' => env('NIAS_SYNCTHING_ZIP_PATH', '/home/itpossijatim/DBNIAS/nias_submissions'),
+            'throw' => true,
+            'report' => true,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

@@ -21,6 +21,7 @@ class NiasDataMail extends Mailable
         public string  $keterangan,
         public string  $zipPath,       // path absolut file ZIP sementara
         public string  $zipFilename,   // nama file ZIP untuk attachment
+        public ?string $zipSavedTo = null,
     ) {}
 
     public function envelope(): Envelope
@@ -39,6 +40,10 @@ class NiasDataMail extends Mailable
 
     public function attachments(): array
     {
+        if ($this->zipSavedTo !== null) {
+            return [];
+        }
+
         return [
             Attachment::fromPath($this->zipPath)
                       ->as($this->zipFilename)

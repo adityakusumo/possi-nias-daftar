@@ -123,6 +123,12 @@
                         onclick="confirmDeleteSelected()">
                         <i class="bi bi-trash me-1"></i>Hapus Dipilih
                     </button>
+                    @if(Auth::user()->role === 'admin')
+                    <button type="button" id="btn_send_selected" class="btn btn-sm btn-outline-primary d-none"
+                        onclick="confirmSendSelected()">
+                        <i class="bi bi-envelope-arrow-up me-1"></i>Kirim Dipilih ke POSSI Jatim
+                    </button>
+                    @endif
                 </div>
                 <button type="button" class="btn btn-sm btn-danger" onclick="confirmDeleteAll()">
                     <i class="bi bi-trash3 me-1"></i>Hapus Semua
@@ -134,6 +140,12 @@
                 style="display:none;">
                 @csrf @method('DELETE')
             </form>
+            @if(Auth::user()->role === 'admin')
+            <form id="form_send_selected" method="POST" action="{{ route('nias.send-email') }}" style="display:none;">
+                @csrf
+                <input type="hidden" name="keterangan" value="">
+            </form>
+            @endif
 
             {{-- Form untuk delete all --}}
             <form id="form_delete_all" method="POST" action="{{ route('nias.destroy-all') }}" style="display:none;">
@@ -437,18 +449,43 @@
                     <table class="table table-bordered table-sm align-middle mb-2">
                         <thead class="table-success">
                             <tr>
+                                @php
+                                    $sentSortHeaders = [
+                                        'nonias' => 'No. NIAS',
+                                        'nama' => 'Nama',
+                                        'gender' => 'L/P',
+                                        'tgllahir' => 'Tgl Lahir',
+                                        'namaclub' => 'Klub',
+                                        'domisili' => 'Kota / Kab Domisili',
+                                        'sent_at' => 'Tgl Dikirim',
+                                        'status' => 'Status',
+                                    ];
+                                @endphp
                                 @if(Auth::user()->role === 'admin')
                                 <th style="width:36px"></th>
                                 @endif
                                 <th>#</th>
-                                <th>No. NIAS</th>
-                                <th>Nama</th>
-                                <th>L/P</th>
-                                <th>Tgl Lahir</th>
-                                <th>Klub</th>
-                                <th>Kota / Kab Domisili</th>
-                                <th>Tgl Dikirim</th>
-                                <th>Status</th>
+                                @foreach($sentSortHeaders as $sortKey => $sortLabel)
+                                    @php
+                                        $nextSentDir = ($sentSort ?? 'sent_at') === $sortKey
+                                            && ($sentDir ?? 'desc') === 'asc' ? 'desc' : 'asc';
+                                        $sentSortUrl = route('nias.index', array_merge(request()->query(), [
+                                            'sent_sort' => $sortKey,
+                                            'sent_dir' => $nextSentDir,
+                                            'sent_page' => 1,
+                                        ]));
+                                    @endphp
+                                    <th aria-sort="{{ ($sentSort ?? 'sent_at') === $sortKey ? (($sentDir ?? 'desc') === 'asc' ? 'ascending' : 'descending') : 'none' }}">
+                                        <a href="{{ $sentSortUrl }}" class="link-dark text-decoration-none text-nowrap">
+                                            {{ $sortLabel }}
+                                            @if(($sentSort ?? 'sent_at') === $sortKey)
+                                                <i class="bi {{ ($sentDir ?? 'desc') === 'asc' ? 'bi-sort-up' : 'bi-sort-down' }}" aria-hidden="true"></i>
+                                            @else
+                                                <i class="bi bi-arrow-down-up text-muted" aria-hidden="true"></i>
+                                            @endif
+                                        </a>
+                                    </th>
+                                @endforeach
                                 <th class="text-center">Aksi</th>
                             </tr>
                         </thead>
@@ -1453,8 +1490,10 @@
                 const count = checked.length;
                 const el = document.getElementById('selected_count');
                 const btn = document.getElementById('btn_delete_selected');
+                const sendBtn = document.getElementById('btn_send_selected');
                 if (el) el.textContent = count + ' dipilih';
                 if (btn) btn.classList.toggle('d-none', count === 0);
+                if (sendBtn) sendBtn.classList.toggle('d-none', count === 0);
                 if (chkAll) {
                     chkAll.indeterminate = count > 0 && count < document.querySelectorAll('.chk_row').length;
                     chkAll.checked = count > 0 && count === document.querySelectorAll('.chk_row').length;
@@ -1498,6 +1537,37 @@
                         });
                         form.submit();
                     }
+                });
+            };
+
+            window.confirmSendSelected = function () {
+                const ids = [...document.querySelectorAll('.chk_row:checked')].map(c => c.value);
+                if (!ids.length) return;
+
+                Swal.fire({
+                    title: 'Kirim ' + ids.length + ' Data Terpilih?',
+                    html: 'Data akan dikirim ke POSSI Jatim dan dicatat sebagai terkirim untuk pemilik masing-masing. Pilihan dari beberapa klub akan dikirim dalam email terpisah. ZIP di atas 25 MB disimpan di Syncthing <strong>DBNIAS/nias_submissions</strong>.',
+                    input: 'textarea',
+                    inputLabel: 'Keterangan (opsional)',
+                    inputAttributes: { maxlength: 1000 },
+                    inputPlaceholder: 'Tambahkan keterangan untuk POSSI Jatim',
+                    icon: 'question', showCancelButton: true,
+                    confirmButtonColor: '#0d6efd', cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Ya, Kirim Dipilih!', cancelButtonText: 'Batal',
+                }).then(result => {
+                    if (!result.isConfirmed) return;
+
+                    const form = document.getElementById('form_send_selected');
+                    form.querySelectorAll('input[name="ids[]"]').forEach(el => el.remove());
+                    ids.forEach(id => {
+                        const input = document.createElement('input');
+                        input.type = 'hidden';
+                        input.name = 'ids[]';
+                        input.value = id;
+                        form.appendChild(input);
+                    });
+                    form.querySelector('input[name="keterangan"]').value = result.value || '';
+                    form.submit();
                 });
             };
 
@@ -1670,7 +1740,7 @@
                 const form = btn.closest('form');
                 Swal.fire({
                     title: 'Kirim Data ke POSSI Jatim?',
-                    html: 'Data dan dokumen akan dikirim ke <strong>it.possijatim@gmail.com</strong>.',
+                    html: 'Data dan dokumen akan dikirim ke <strong>it.possijatim@gmail.com</strong>. ZIP lebih dari 25 MB akan disimpan di folder Syncthing <strong>DBNIAS/nias_submissions</strong>; email akan memberi tahu nama filenya.',
                     icon: 'question', showCancelButton: true,
                     confirmButtonColor: '#0d6efd', cancelButtonColor: '#6c757d',
                     confirmButtonText: 'Ya, Kirim!', cancelButtonText: 'Batal',

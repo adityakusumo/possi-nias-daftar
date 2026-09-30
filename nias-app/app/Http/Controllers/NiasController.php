@@ -110,8 +110,30 @@ class NiasController extends Controller
                 ->where('is_sent', true);
         }
 
-        $sentRecords = $sentQuery->orderBy('sent_at', 'desc')
-            ->paginate(10, ['*'], 'sent_page');
+        $sentSortColumns = [
+            'nonias' => 'NONIAS',
+            'nama' => 'NAMA',
+            'gender' => 'GENDER',
+            'tgllahir' => 'TGLLAHIR',
+            'namaclub' => 'NAMACLUB',
+            'domisili' => 'NAMAKOTADOM',
+            'sent_at' => 'sent_at',
+            'status' => 'STATUS',
+        ];
+        $sentSort = $request->input('sent_sort', 'sent_at');
+        if (!array_key_exists($sentSort, $sentSortColumns)) {
+            $sentSort = 'sent_at';
+        }
+        $sentDir = strtolower($request->input('sent_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        if ($sentSort === 'domisili') {
+            $sentQuery->orderBy('JENISDOM', $sentDir);
+        }
+        $sentRecords = $sentQuery
+            ->orderBy($sentSortColumns[$sentSort], $sentDir)
+            ->orderBy('ID', $sentDir)
+            ->paginate(10, ['*'], 'sent_page')
+            ->withQueryString();
 
         foreach ($sentRecords as $sentRecord) {
             if ((int) $sentRecord->STATUS !== self::STATUS_DISETUJUI
@@ -264,7 +286,7 @@ class NiasController extends Controller
         return view('nias.index', compact(
             'records', 'sentRecords', 'totalSemua', 'totalBaru', 'totalUpdate',
             'isNiasOpen', 'tarifNias', 'hasBukti', 'financialRecords', 'financeSort', 'financeDir', 'financeClub', 'financeRole', 'financeClubOptions',
-            'financeStartDate', 'financeEndDate',
+            'financeStartDate', 'financeEndDate', 'sentSort', 'sentDir',
             'domisilis', 'userClub', 'allClubs', 'userRole', 'expiredDate',
             'existingNias', 'existingNames', 'existingNiasMyClub', 'existingNamesMyClub',
             'regulationText'
@@ -1201,26 +1223,71 @@ class NiasController extends Controller
     // -------------------------------------------------------------------------
     public function sendEmail(Request $request)
     {
-        $request->validate([
+        $adminSelectedSend = Auth::user()->role === 'admin' && $request->exists('ids');
+        $rules = [
             'keterangan' => 'nullable|string|max:1000',
-        ]);
+        ];
+        if ($adminSelectedSend) {
+            $rules['ids'] = 'required|array|min:1';
+            $rules['ids.*'] = 'required|integer|distinct';
+        }
+        $data = $request->validate($rules);
 
         $user = Auth::user();
-        // Email user/pelatih yang sedang login untuk Cc
-        $userEmail = $user->email;
+        if ($adminSelectedSend) {
+            $selectedRecords = Nias::whereIn('ID', $data['ids'])
+                ->where('is_sent', false)
+                ->where('STATUS', '!=', self::STATUS_DIBATALKAN)
+                ->orderBy('NAMACLUB')
+                ->orderBy('user_id')
+                ->orderBy('NAMA')
+                ->get();
 
-        // Ambil hanya data yang belum dikirim untuk pengecekan awal
-        // (data berstatus DIBATALKAN/duplikat tidak ikut dikirim)
-        $records = Nias::where('user_id', $user->id)
-            ->where('is_sent', false)
-            ->where('STATUS', '!=', self::STATUS_DIBATALKAN)
-            ->get();
+            if ($selectedRecords->count() !== count($data['ids'])) {
+                return redirect()->route('nias.index')
+                    ->with('error', 'Sebagian data yang dipilih sudah terkirim, dibatalkan, atau tidak ditemukan. Muat ulang halaman lalu pilih kembali.');
+            }
 
-        if ($records->isEmpty()) {
-            return back()->with('error', 'Tidak ada data baru untuk dikirim.');
+            $sentCount = 0;
+            $sentClubs = [];
+            $sendMessages = [];
+            $failedClubs = [];
+            foreach ($selectedRecords->groupBy('user_id') as $userId => $clubRecords) {
+                $clubUser = \App\Models\User::find($userId);
+                if (!$clubUser) {
+                    $failedClubs[] = $clubRecords->first()->NAMACLUB . ' (akun pemilik tidak ditemukan)';
+                    continue;
+                }
+
+                try {
+                    $sendMessages[] = $this->sendNiasRecordsEmail($request, $clubUser, $clubRecords, true);
+                    $sentCount += $clubRecords->count();
+                    $sentClubs[] = $clubRecords->first()->NAMACLUB;
+                } catch (\Throwable $e) {
+                    \Log::error('Admin selected NIAS email submission failed.', [
+                        'admin_user_id' => $user->id,
+                        'owner_user_id' => $clubUser->id,
+                        'club' => $clubUser->namaclub,
+                        'record_ids' => $clubRecords->modelKeys(),
+                        'exception' => $e->getMessage(),
+                    ]);
+                    $failedClubs[] = $clubUser->namaclub . ' (data tetap belum terkirim)';
+                }
+            }
+
+            if ($failedClubs) {
+                $message = $sentCount
+                    ? "{$sentCount} data dari " . count($sentClubs) . ' grup klub berhasil dikirim. '
+                        . implode(' ', $sendMessages) . ' Gagal: ' . implode(', ', $failedClubs) . '.'
+                    : 'Data gagal dikirim: ' . implode(', ', $failedClubs) . '. Data yang gagal tetap belum terkirim.';
+
+                return redirect()->route('nias.index')->with('error', $message);
+            }
+
+            return redirect()->route('nias.index')
+                ->with('success', "{$sentCount} data dari " . count($sentClubs) . ' grup klub berhasil dikirim ke POSSI Jatim. ' . implode(' ', $sendMessages));
         }
 
-        // Hanya data belum dikirim untuk ZIP & CSV
         $allRecords = Nias::where('user_id', $user->id)
             ->where('is_sent', false)
             ->where('STATUS', '!=', self::STATUS_DIBATALKAN)
@@ -1231,10 +1298,34 @@ class NiasController extends Controller
             return redirect()->route('nias.index')->with('error', 'Tidak ada data untuk dikirim.');
         }
 
+        try {
+            $message = $this->sendNiasRecordsEmail($request, $user, $allRecords);
+        } catch (\Throwable $e) {
+            \Log::error('NIAS email submission failed.', [
+                'user_id' => $user->id,
+                'club' => $user->namaclub,
+                'record_ids' => $allRecords->modelKeys(),
+                'exception' => $e->getMessage(),
+            ]);
+            return redirect()->route('nias.index')
+                ->with('error', 'Gagal mengirim email. Data tetap belum terkirim; silakan coba lagi atau hubungi admin.');
+        }
+
+        return redirect()->route('nias.index')->with('success', $message);
+    }
+
+    private function sendNiasRecordsEmail(
+        Request $request,
+        \App\Models\User $user,
+        \Illuminate\Support\Collection $allRecords,
+        bool $adminSend = false
+    ): string {
+        $userEmail = $user->email;
         $namaclub = $user->namaclub;
         $clubSlug = preg_replace('/[^A-Za-z0-9_]/', '_', $namaclub);
         $timestamp = now()->format('Ymd_His');
-        $baseFilename = "DataNIAS_{$clubSlug}_{$timestamp}";
+        $ownerSuffix = $adminSend ? "_USER{$user->id}" : '';
+        $baseFilename = "DataNIAS_{$clubSlug}_{$timestamp}{$ownerSuffix}";
 
         // ── Buat satu CSV gabungan (Baru + Update) ─────────────────
         $tmpCsv = tempnam(sys_get_temp_dir(), 'nias_csv_');
@@ -1306,11 +1397,13 @@ class NiasController extends Controller
         fclose($out);
 
         // ── Buat ZIP ───────────────────────────────────────────────
-        $tmpZip = tempnam(sys_get_temp_dir(), 'nias_zip_') . '.zip';
+        $tmpZip = tempnam(sys_get_temp_dir(), 'nias_zip_');
         $zip = new \ZipArchive();
 
         if ($zip->open($tmpZip, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
-            return redirect()->route('nias.index')->with('error', 'Gagal membuat file ZIP.');
+            @unlink($tmpCsv);
+            @unlink($tmpZip);
+            throw new \RuntimeException('Gagal membuat file ZIP.');
         }
 
         $zip->addFile($tmpCsv, "{$baseFilename}.csv");
@@ -1344,6 +1437,34 @@ class NiasController extends Controller
         $zip->close();
         @unlink($tmpCsv);
 
+        $zipFilename = "{$baseFilename}.zip";
+        $zipSavedTo = null;
+        if (filesize($tmpZip) > 25 * 1024 * 1024) {
+            try {
+                $zipStream = fopen($tmpZip, 'rb');
+                if ($zipStream === false) {
+                    throw new \RuntimeException('Unable to read the generated NIAS ZIP.');
+                }
+
+                try {
+                    Storage::disk('nias_syncthing')->put($zipFilename, $zipStream);
+                } finally {
+                    fclose($zipStream);
+                }
+
+                $zipSavedTo = "nias_submissions/{$zipFilename}";
+            } catch (\Throwable $e) {
+                \Log::error('Failed to save oversized NIAS ZIP to Syncthing folder.', [
+                    'user_id' => $user->id,
+                    'club' => $namaclub,
+                    'exception' => $e->getMessage(),
+                ]);
+                @unlink($tmpZip);
+
+                throw new \RuntimeException('ZIP melebihi 25 MB tetapi gagal disimpan ke folder Syncthing.', 0, $e);
+            }
+        }
+
         $keterangan = (string) $request->input('keterangan', '-');
 
         // ── Kirim Email dengan Cc ke Pelatih ───────────────────────
@@ -1351,27 +1472,30 @@ class NiasController extends Controller
             // Alamat tujuan utama (Admin)
             $recipient = config('mail.nias_recipient', 'it.possijatim@gmail.com');
 
-            \Mail::to($recipient)
-                ->cc($userEmail) // Menambahkan Cc ke alamat email user yang sedang login
-                ->send(new \App\Mail\NiasDataMail(
-                    namaclub: $namaclub,
-                    emailPelatih: $userEmail ?? '-',
-                    jumlahBaru: $allRecords->where('is_update', false)->count(),
-                    jumlahUpdate: $allRecords->where('is_update', true)->count(),
-                    keterangan: $keterangan,
-                    zipPath: $tmpZip,
-                    zipFilename: "{$baseFilename}.zip",
-                ));
-        } catch (\Exception $e) {
+            $mailer = \Mail::to($recipient);
+            if ($userEmail) {
+                $mailer->cc($userEmail);
+            }
+            $mailer->send(new \App\Mail\NiasDataMail(
+                namaclub: $namaclub,
+                emailPelatih: $userEmail ?? '-',
+                jumlahBaru: $allRecords->where('is_update', false)->count(),
+                jumlahUpdate: $allRecords->where('is_update', true)->count(),
+                keterangan: $keterangan,
+                zipPath: $tmpZip,
+                zipFilename: $zipFilename,
+                zipSavedTo: $zipSavedTo,
+            ));
+        } catch (\Throwable $e) {
             @unlink($tmpZip);
-            return redirect()->route('nias.index')
-                ->with('error', 'Gagal mengirim email: ' . $e->getMessage());
+            throw new \RuntimeException('Gagal mengirim email.', 0, $e);
         }
 
         @unlink($tmpZip);
 
         // Tandai data sebagai sudah dikirim (kecuali yang DIBATALKAN/duplikat)
-        Nias::where('user_id', $user->id)
+        Nias::whereIn('ID', $allRecords->modelKeys())
+            ->where('user_id', $user->id)
             ->where('is_sent', false)
             ->where('STATUS', '!=', self::STATUS_DIBATALKAN)
             ->update([
@@ -1380,8 +1504,9 @@ class NiasController extends Controller
                 'STATUS'  => self::STATUS_TERKIRIM, // 3 = sudah dikirim, menunggu acc
             ]);
 
-        return redirect()->route('nias.index')
-            ->with('success', "Data berhasil dikirim ke {$recipient} dan Cc ke {$userEmail}!");
+        return "Data berhasil dikirim ke {$recipient}"
+            . ($userEmail ? " dan Cc ke {$userEmail}" : '')
+            . ($zipSavedTo ? " ZIP (>25 MB) disimpan di Syncthing DBNIAS/{$zipSavedTo}." : '.');
     }
 
     // -------------------------------------------------------------------------
