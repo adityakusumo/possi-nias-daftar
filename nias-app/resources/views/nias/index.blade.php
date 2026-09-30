@@ -272,12 +272,25 @@
 
             {{-- Pagination --}}
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <small class="text-muted">
-                    @if($records->total())
-                        Menampilkan {{ $records->firstItem() }}–{{ $records->lastItem() }}
-                        dari <strong>{{ $records->total() }}</strong> data
-                    @endif
-                </small>
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <small class="text-muted">
+                        @if($records->total())
+                            Menampilkan {{ $records->firstItem() }}–{{ $records->lastItem() }}
+                            dari <strong>{{ $records->total() }}</strong> data
+                        @endif
+                    </small>
+                    {{-- Tampilkan per halaman: 10 / 50 / Semua — tersedia untuk semua role --}}
+                    <div class="d-flex align-items-center gap-1">
+                        <label class="text-muted small mb-0" for="records_per_page">Tampilkan</label>
+                        <select id="records_per_page" class="form-select form-select-sm w-auto"
+                                onchange="niasChangePerPage('records_per_page', 'records_page', this.value)"
+                                title="Jumlah data per halaman">
+                            <option value="10" @selected($recordsPerPage === 10)>10</option>
+                            <option value="50" @selected($recordsPerPage === 50)>50</option>
+                            <option value="all" @selected($recordsPerPage === 'all')>Semua</option>
+                        </select>
+                    </div>
+                </div>
                 @if($records->hasPages())
                     <nav aria-label="Halaman data NIAS">
                         <ul class="pagination pagination-sm mb-0">
@@ -588,10 +601,23 @@
 
                 {{-- Pagination untuk sent records --}}
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <small class="text-muted">
-                        Menampilkan {{ $sentRecords->firstItem() }}–{{ $sentRecords->lastItem() }}
-                        dari <strong>{{ $sentRecords->total() }}</strong> data terkirim
-                    </small>
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <small class="text-muted">
+                            Menampilkan {{ $sentRecords->firstItem() }}–{{ $sentRecords->lastItem() }}
+                            dari <strong>{{ $sentRecords->total() }}</strong> data terkirim
+                        </small>
+                        {{-- Tampilkan per halaman: 10 / 50 / Semua — tersedia untuk semua role --}}
+                        <div class="d-flex align-items-center gap-1">
+                            <label class="text-muted small mb-0" for="sent_per_page">Tampilkan</label>
+                            <select id="sent_per_page" class="form-select form-select-sm w-auto"
+                                    onchange="niasChangePerPage('sent_per_page', 'sent_page', this.value)"
+                                    title="Jumlah data terkirim per halaman">
+                                <option value="10" @selected($sentPerPage === 10)>10</option>
+                                <option value="50" @selected($sentPerPage === 50)>50</option>
+                                <option value="all" @selected($sentPerPage === 'all')>Semua</option>
+                            </select>
+                        </div>
+                    </div>
                     @if($sentRecords->hasPages())
                         <nav aria-label="Halaman data NIAS terkirim">
                             <ul class="pagination pagination-sm mb-0">
@@ -1143,6 +1169,17 @@
 @push('scripts')
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
+        // ── Kontrol "Tampilkan" per halaman (10 / 50 / Semua) ────────────────
+        // Menyimpan pilihan ke query string lalu memuat ulang halaman pada
+        // daftar yang bersangkutan (kembali ke halaman 1).
+        function niasChangePerPage(perPageParam, pageParam, value) {
+            const url = new URL(window.location.href);
+            url.searchParams.set(perPageParam, value);
+            if (pageParam) {
+                url.searchParams.delete(pageParam);
+            }
+            window.location.assign(url.toString());
+        }
         // ── Helper: switch tab by id ──────────────────────────────────
         function switchTab(tabId) {
             const tab = document.getElementById(tabId);

@@ -66,6 +66,26 @@ class NiasController extends Controller
             ->get();
     }
 
+    /**
+     * Resolve the "tampilkan per halaman" choice for the NIAS index lists.
+     * Accepted values: 10, 50, or 'all' (Semua = tampil tanpa pagination).
+     * Anything else falls back to $default.
+     *
+     * @param  mixed  $value
+     * @return int|string
+     */
+    private function resolvePerPage($value, int $default = 10)
+    {
+        if (is_string($value)) {
+            $value = strtolower(trim($value));
+            if ($value === 'all' || $value === 'semua') {
+                return 'all';
+            }
+        }
+
+        return in_array((int) $value, [10, 50], true) ? (int) $value : $default;
+    }
+
     // -------------------------------------------------------------------------
     // INDEX
     // -------------------------------------------------------------------------
@@ -100,7 +120,19 @@ class NiasController extends Controller
             $query->where('is_update', true);
         }
 
-        $records = $query->orderBy('created_at', 'desc')->paginate(15, ['*'], 'records_page');
+        // Jumlah baris per halaman (Semua / 10 / 50) — berlaku untuk semua role.
+        $recordsPerPage = $this->resolvePerPage($request->input('records_per_page'));
+        $sentPerPage    = $this->resolvePerPage($request->input('sent_per_page'));
+
+        // 'all' = tampil tanpa pagination: perPage disetel ke jumlah seluruh baris
+        // (minimal 1 supaya paginator tidak membagi nol saat data kosong).
+        $records = $query->orderBy('created_at', 'desc')
+            ->paginate(
+                $recordsPerPage === 'all' ? max((clone $query)->reorder()->count(), 1) : $recordsPerPage,
+                ['*'],
+                'records_page'
+            )
+            ->withQueryString();
 
         // 2. Logika Query untuk data yang SUDAH dikirim
         if ($user->role === 'admin') {
@@ -132,7 +164,11 @@ class NiasController extends Controller
         $sentRecords = $sentQuery
             ->orderBy($sentSortColumns[$sentSort], $sentDir)
             ->orderBy('ID', $sentDir)
-            ->paginate(10, ['*'], 'sent_page')
+            ->paginate(
+                $sentPerPage === 'all' ? max((clone $sentQuery)->reorder()->count(), 1) : $sentPerPage,
+                ['*'],
+                'sent_page'
+            )
             ->withQueryString();
 
         foreach ($sentRecords as $sentRecord) {
@@ -284,7 +320,7 @@ class NiasController extends Controller
         }
 
         return view('nias.index', compact(
-            'records', 'sentRecords', 'totalSemua', 'totalBaru', 'totalUpdate',
+            'records', 'sentRecords', 'recordsPerPage', 'sentPerPage', 'totalSemua', 'totalBaru', 'totalUpdate',
             'isNiasOpen', 'tarifNias', 'hasBukti', 'financialRecords', 'financeSort', 'financeDir', 'financeClub', 'financeRole', 'financeClubOptions',
             'financeStartDate', 'financeEndDate', 'sentSort', 'sentDir',
             'domisilis', 'userClub', 'allClubs', 'userRole', 'expiredDate',
