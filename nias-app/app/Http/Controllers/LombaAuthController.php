@@ -8,7 +8,9 @@ use App\Models\LombaUser;
 use App\Models\Kompetisi;
 use App\Models\MstKota;
 use App\Models\Nias;
+use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
@@ -37,10 +39,15 @@ class LombaAuthController extends Controller
         // Only consider user "registered with password" if their kontingen
         // matches the current kompetisi setting. Each kompetisi is a separate event.
         $hasMatchingCompetition = $user && $this->kontingenMatchesCurrent($user);
+        $lombaPassword = $user && $user->isRegistered() && $hasMatchingCompetition;
+
+        // Email akun NIAS resmi juga dikenali: login pakai password NIAS.
+        $niasUser = $lombaPassword ? null : $this->findNiasUser($email);
 
         $response = [
-            'exists'      => $user ? true : false,
-            'hasPassword' => $user && $user->isRegistered() && $hasMatchingCompetition ? true : false,
+            'exists'      => ($user || $niasUser) ? true : false,
+            'hasPassword' => ($lombaPassword || $niasUser) ? true : false,
+            'nias'        => $niasUser ? true : false,
             'email'       => $email,
         ];
 
@@ -64,25 +71,77 @@ class LombaAuthController extends Controller
         $email = strtolower(trim($request->email));
         $user  = LombaUser::where('email', $email)->first();
 
-        if (!$user || !$user->isRegistered() || !$user->verifyPassword($request->password)) {
-            return back()
-                ->withInput()
-                ->with('error', 'Email atau password salah.');
+        $lombaOk = $user && $user->isRegistered() && $user->verifyPassword($request->password);
+
+        // 1. Akun lomba dg password & kontingen untuk kompetisi saat ini
+        if ($lombaOk && $this->kontingenMatchesCurrent($user)) {
+            session(['lomba_user_id' => $user->id]);
+            session()->forget('lomba_email');
+
+            return redirect()->route('lomba.index')
+                ->with('success', 'Login berhasil! Selamat datang kembali.');
         }
 
-        // Check if kontingen matches current kompetisi setting
-        if (!$this->kontingenMatchesCurrent($user)) {
+        // 2. Akun NIAS resmi (tabel users): login pakai password NIAS, lalu
+        //    akun lomba untuk email ini dibuat / ditautkan otomatis.
+        $niasUser = $this->findNiasUser($email);
+        if ($niasUser && Hash::check($request->password, $niasUser->password)) {
+            $user = $this->linkNiasUser($niasUser, $email, $user);
+
+            session(['lomba_user_id' => $user->id]);
+
+            if ($this->kontingenMatchesCurrent($user)) {
+                session()->forget('lomba_email');
+                return redirect()->route('lomba.index')
+                    ->with('success', 'Login dengan akun NIAS berhasil! Selamat datang.');
+            }
+
+            session(['lomba_email' => $email]);
+            return redirect()->route('lomba.register')
+                ->with('success', 'Login dengan akun NIAS berhasil. Silakan lengkapi data kontingen untuk kompetisi ini.');
+        }
+
+        if ($lombaOk) {
             return back()
                 ->withInput()
                 ->with('error', 'Akun ini terdaftar untuk kompetisi lain. Silakan gunakan token untuk mendaftar kompetisi saat ini.');
         }
 
-        // Login: store lomba user ID in session
-        session(['lomba_user_id' => $user->id]);
-        session()->forget('lomba_email');
+        return back()
+            ->withInput()
+            ->with('error', 'Email atau password salah.');
+    }
 
-        return redirect()->route('lomba.index')
-            ->with('success', 'Login berhasil! Selamat datang kembali.');
+    // ── Helper: akun NIAS resmi dengan email ini (case-insensitive) ──
+    private function findNiasUser(string $email): ?User
+    {
+        return User::whereRaw('LOWER(TRIM(email)) = ?', [$email])
+            ->whereNotNull('password')
+            ->first();
+    }
+
+    // ── Helper: buat / tautkan akun lomba untuk pemilik akun NIAS ──
+    // Password lomba = hash password NIAS (bila akun lomba belum punya
+    // password), sehingga login berikutnya cukup dengan password yang sama.
+    private function linkNiasUser(User $niasUser, string $email, ?LombaUser $lombaUser): LombaUser
+    {
+        $lombaUser ??= LombaUser::create(['email' => $email]);
+
+        $attrs = [];
+        if (!$lombaUser->nama && $niasUser->nama) {
+            $attrs['nama'] = strtoupper(trim($niasUser->nama));
+        }
+        if (!$lombaUser->isRegistered()) {
+            // Salin hash apa adanya (lewati mutator yg akan meng-hash ulang)
+            $attrs['password'] = $niasUser->password;
+        }
+        if ($attrs) {
+            $attrs['updated_at'] = now();
+            \Illuminate\Support\Facades\DB::table('lomba_users')->where('id', $lombaUser->id)->update($attrs);
+            $lombaUser->refresh();
+        }
+
+        return $lombaUser;
     }
 
     // ── Request token: validate email, generate token, send email ─
@@ -248,8 +307,10 @@ class LombaAuthController extends Controller
             'PAPUA PEGUNUNGAN', 'PAPUA BARAT DAYA',
         ];
 
+        $needsPassword = !$lombaUser->isRegistered();
+
         return view('auth.lomba_register', compact(
-            'lombaUser', 'jnsKompetisi', 'listKota', 'clubList', 'provinsiList', 'hasKontingen'
+            'lombaUser', 'jnsKompetisi', 'listKota', 'clubList', 'provinsiList', 'hasKontingen', 'needsPassword'
         ));
     }
 
@@ -287,10 +348,12 @@ class LombaAuthController extends Controller
             }
         }
 
+        // Akun yg sudah punya password (mis. ditautkan dari akun NIAS) tidak
+        // perlu membuat password lagi.
         $validated = $request->validate(array_merge([
             'nama'     => 'required|string|max:100',
             'no_wa'    => 'required|string|max:20',
-            'password' => 'required|string|min:6|confirmed',
+            'password' => $needsPassword ? 'required|string|min:6|confirmed' : 'nullable|string|min:6|confirmed',
         ], $kontingenRules), [
             'nama.required'           => 'Nama lengkap wajib diisi.',
             'no_wa.required'          => 'Nomor WhatsApp wajib diisi.',
@@ -299,12 +362,15 @@ class LombaAuthController extends Controller
             'nama_kontingen.required' => 'Nama kontingen wajib diisi.',
         ]);
 
-        // Update lomba user (always: name, phone, password)
-        $lombaUser->update([
-            'nama'     => strtoupper(trim($validated['nama'])),
-            'no_wa'    => trim($validated['no_wa']),
-            'password' => $validated['password'], // auto-hashed by mutator
-        ]);
+        // Update lomba user (name, phone; password only when set/required)
+        $userData = [
+            'nama'  => strtoupper(trim($validated['nama'])),
+            'no_wa' => trim($validated['no_wa']),
+        ];
+        if (!empty($validated['password'])) {
+            $userData['password'] = $validated['password']; // auto-hashed by mutator
+        }
+        $lombaUser->update($userData);
 
         // Only create/update kontingen if user doesn't already have one
         if (!$hasKontingen) {

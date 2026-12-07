@@ -67,7 +67,7 @@
         <div id="stepPassword" class="step-panel">
             <div class="alert alert-info py-2 small mb-3">
                 <i class="bi bi-info-circle me-1"></i>
-                Email <strong id="displayEmailPw"></strong> sudah terdaftar. Silakan masukkan password.
+                Email <strong id="displayEmailPw"></strong> <span id="pwHint">sudah terdaftar. Silakan masukkan password.</span>
             </div>
             <form id="formPassword" method="POST" action="{{ route('lomba.login-password') }}">
                 @csrf
@@ -189,6 +189,9 @@
             if (data.exists && data.hasPassword) {
                 {{-- Existing user with password → show password step --}}
                 document.getElementById('displayEmailPw').textContent = data.email;
+                document.getElementById('pwHint').textContent = data.nias
+                    ? 'terdaftar di NIAS POSSI Jatim. Silakan masukkan password akun NIAS kamu.'
+                    : 'sudah terdaftar. Silakan masukkan password.';
                 document.getElementById('hiddenEmailPw').value = data.email;
                 document.getElementById('subtitleText').textContent = 'Masukkan password untuk ' + data.email;
                 document.getElementById('inputPassword').value = '';

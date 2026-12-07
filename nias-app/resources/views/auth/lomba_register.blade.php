@@ -68,6 +68,12 @@
             </div>
 
             {{-- Password --}}
+            @if(!($needsPassword ?? true))
+            <div class="alert alert-info py-2 small mb-3">
+                <i class="bi bi-shield-check me-1"></i>
+                Akun ini sudah memiliki password (sama dengan password akun NIAS kamu). Tidak perlu membuat password baru.
+            </div>
+            @else
             <div class="bg-light p-3 rounded mb-3">
                 <h6 class="fw-bold mb-3"><i class="bi bi-lock me-1"></i>Buat Password</h6>
                 <div class="row g-3">
@@ -90,6 +96,7 @@
                     Password digunakan untuk login berikutnya tanpa perlu token.
                 </div>
             </div>
+            @endif
 
             @if($hasKontingen)
             {{-- Legasi user — hanya set password, kontingen sudah ada --}}
