@@ -262,6 +262,7 @@ class Nias extends Model
         'LION DC'                    => ['1','KAB','35031','TRENGGALEK'],
         'TIRTA LAWE'                 => ['1','KAB','35232','TUBAN'],
         'SEMEN GRESIK DC'            => ['1','KAB','35232','TUBAN'],
+        'SATRIYA DC'                 => ['1','KAB','35232','TUBAN'],
         'BARRACUDA AQUATIC'          => ['1','KAB','35046','TULUNGAGUNG'],
         'STAR LANE INDONESIA'        => ['1','KAB','35046','TULUNGAGUNG'],
         'CROCODILE'                  => ['1','KAB','35046','TULUNGAGUNG'],
@@ -331,6 +332,7 @@ class Nias extends Model
         'ELANG DIVING CLUB'          => '12','BLUE WHALE'                => '13',
         'JWALITA SUB AQUATIC CLUB'   => '01','LION DC'                   => '02',
         'TIRTA LAWE'                 => '01','SEMEN GRESIK DC'           => '02',
+        'SATRIYA DC'                 => '03',
         'BARRACUDA AQUATIC'          => '01','STAR LANE INDONESIA'       => '02',
         'CROCODILE'                  => '03',
     ];
