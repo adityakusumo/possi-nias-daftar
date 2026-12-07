@@ -24,6 +24,18 @@ Route::post('/register', [AuthController::class, 'register'])->middleware('throt
 // Jika fitur lomba dinonaktifkan (config/lomba.php → enabled=false),
 // semua URL /lomba/* dialihkan ke halaman utama oleh middleware
 // 'lomba.open' — kecuali admin, yang tetap bisa masuk untuk uji coba.
+// Link khusus: membuka akses lomba untuk browser ini (session + cookie 30 hari)
+Route::get('/lomba/akses/{token}', function (string $token) {
+    if (!\App\Support\LombaAccess::tokenMatches($token)) {
+        return redirect()->route('home')->with('lomba_coming_soon', true);
+    }
+    session(['lomba_akses' => $token]);
+    \Illuminate\Support\Facades\Cookie::queue(
+        \App\Support\LombaAccess::COOKIE, $token, \App\Support\LombaAccess::COOKIE_MINUTES
+    );
+    return redirect()->route(session()->has('lomba_user_id') ? 'lomba.index' : 'lomba.login');
+})->middleware('throttle:10,1')->name('lomba.akses');
+
 Route::middleware('lomba.open')->group(function () {
 Route::get('/lomba/login', [LombaAuthController::class, 'showLogin'])->name('lomba.login');
 Route::post('/lomba/check-email', [LombaAuthController::class, 'checkEmail'])->name('lomba.check-email');

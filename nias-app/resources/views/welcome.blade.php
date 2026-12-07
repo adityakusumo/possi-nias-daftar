@@ -242,7 +242,7 @@
                 </div>
             </a>
 
-            @if(\App\Support\LombaAccess::allowed())
+            @if(\App\Support\LombaAccess::showOnWelcome())
                 <a href="{{ route('lomba.index') }}" class="app-card" onclick="saveChoice('lomba')">
                     <div class="icon-wrap" style="background:#fff3e0;color:#e65100;">
                         <i class="bi bi-trophy"></i>

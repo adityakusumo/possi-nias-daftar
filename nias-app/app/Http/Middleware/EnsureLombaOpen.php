@@ -11,7 +11,7 @@ class EnsureLombaOpen
 {
     // Jika fitur lomba dinonaktifkan (config/lomba.php → enabled=false),
     // semua URL /lomba/* dialihkan ke halaman utama — kecuali untuk admin
-    // yang sedang menguji fitur ini.
+    // dan browser yang sudah membuka link khusus (/lomba/akses/{token}).
     public function handle(Request $request, Closure $next): Response
     {
         if (LombaAccess::allowed()) {

@@ -15,4 +15,17 @@ return [
     |
     */
     'enabled' => env('LOMBA_ENABLED', false),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Link khusus pendaftaran lomba
+    |--------------------------------------------------------------------------
+    |
+    | Selama fitur lomba NONAKTIF, hanya admin dan pemegang link
+    | https://<domain>/lomba/akses/<LOMBA_ACCESS_TOKEN> yang bisa masuk.
+    | Kosongkan untuk mematikan link; ganti nilainya untuk mencabut link lama
+    | (lalu jalankan: php artisan config:cache).
+    |
+    */
+    'access_token' => env('LOMBA_ACCESS_TOKEN', ''),
 ];
