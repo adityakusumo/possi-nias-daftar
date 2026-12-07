@@ -22,13 +22,9 @@ Route::post('/register', [AuthController::class, 'register'])->middleware('throt
 
 // ── Lomba Auth (email + password OR token for new users) ────────
 // Jika fitur lomba dinonaktifkan (config/lomba.php → enabled=false),
-// semua URL /lomba/* dialihkan ke halaman utama. Catch-all ini harus
-// didaftarkan PALING ATAS agar menangkap semua route lomba di bawahnya.
-if (!config('lomba.enabled')) {
-    Route::any('/lomba/{any?}', function () {
-        return redirect()->route('home')->with('lomba_coming_soon', true);
-    })->where('any', '.*');
-}
+// semua URL /lomba/* dialihkan ke halaman utama oleh middleware
+// 'lomba.open' — kecuali admin, yang tetap bisa masuk untuk uji coba.
+Route::middleware('lomba.open')->group(function () {
 Route::get('/lomba/login', [LombaAuthController::class, 'showLogin'])->name('lomba.login');
 Route::post('/lomba/check-email', [LombaAuthController::class, 'checkEmail'])->name('lomba.check-email');
 Route::post('/lomba/login-password', [LombaAuthController::class, 'loginWithPassword'])->middleware('throttle:10,1')->name('lomba.login-password');
@@ -41,6 +37,7 @@ Route::post('/lomba/register', [LombaAuthController::class, 'register'])->middle
 Route::get('/lomba/account', [LombaAuthController::class, 'showAccountSettings'])->name('lomba.account');
 Route::post('/lomba/account/password', [LombaAuthController::class, 'updatePassword'])->name('lomba.account.password');
 Route::post('/lomba/logout', [LombaAuthController::class, 'logout'])->name('lomba.logout');
+});
 
 // ── Forgot / Reset Password ─────────────────────────────────────
 Route::get('/forgot-password',        [ForgotPasswordController::class, 'showForm'])->name('password.request');
@@ -49,7 +46,7 @@ Route::get('/reset-password/{token}', [ResetPasswordController::class,  'showFor
 Route::post('/reset-password',        [ResetPasswordController::class,  'reset'])->name('password.update');
 
 // ── Daftar Lomba (lomba auth OR nias auth) ──────────────────────
-Route::middleware('lomba')->group(function () {
+Route::middleware(['lomba.open', 'lomba'])->group(function () {
     Route::get('/lomba', [LombaController::class, 'index'])->name('lomba.index');
 
     // Form A1 — Kontingen & Atlet

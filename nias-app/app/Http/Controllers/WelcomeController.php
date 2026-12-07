@@ -32,7 +32,7 @@ class WelcomeController extends Controller
                 return redirect()->route('nias.index');
             }
             if ($lastApp === 'lomba') {
-                if (!config('lomba.enabled')) {
+                if (!\App\Support\LombaAccess::allowed()) {
                     session()->forget('last_app');
                     return view('welcome');
                 }

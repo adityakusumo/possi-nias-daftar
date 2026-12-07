@@ -199,6 +199,11 @@
         <p>Sistem Informasi Finswimming</p>
     </div>
 
+    <div class="alert alert-warning text-center mx-3 mb-4 shadow-sm" role="status">
+        <i class="bi bi-megaphone-fill me-1"></i>
+        Pendaftaran dibuka hingga tanggal 9 Desember 2026 pukul 23:59, ditutup per tanggal 10 Desember 2026.
+    </div>
+
     @auth
     <div class="user-info">
         Selamat datang, <span class="name-badge">
@@ -237,7 +242,7 @@
                 </div>
             </a>
 
-            @if(config('lomba.enabled'))
+            @if(\App\Support\LombaAccess::allowed())
                 <a href="{{ route('lomba.index') }}" class="app-card" onclick="saveChoice('lomba')">
                     <div class="icon-wrap" style="background:#fff3e0;color:#e65100;">
                         <i class="bi bi-trophy"></i>
@@ -246,6 +251,9 @@
                         <h3>Pendaftaran Lomba</h3>
                         <p>Daftarkan kontingen dan atlet untuk kompetisi.</p>
                     </div>
+                    @if(\App\Support\LombaAccess::adminTesting())
+                        <span class="badge bg-info text-dark mt-2">Mode Uji — hanya admin</span>
+                    @endif
                 </a>
             @else
                 <div class="app-card" style="opacity:.55; cursor:not-allowed; filter:grayscale(.2);">

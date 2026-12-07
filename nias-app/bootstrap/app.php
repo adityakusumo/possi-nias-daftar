@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
             'lomba' => \App\Http\Middleware\AuthenticateLomba::class,
+            'lomba.open' => \App\Http\Middleware\EnsureLombaOpen::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
