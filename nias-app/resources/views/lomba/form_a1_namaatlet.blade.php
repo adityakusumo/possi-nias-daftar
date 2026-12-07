@@ -214,6 +214,9 @@ Lanjut ke A3 Perorangan <i class="bi bi-arrow-right ms-1"></i>
     </td>
 </tr>
 @endforeach
+<tr id="niasNoMatch" style="display:none">
+    <td colspan="5" class="small text-center text-muted py-2">Tidak ada atlet NIAS yang cocok dengan nama ini.</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -315,6 +318,23 @@ $(document).ready(function() {
         $tglLahir.val(tgl || '');
         $nonias.val(nias || '');
     }
+
+    // ── Filter the NIAS athlete table while typing ──
+    // A row stays visible when its name contains every typed word (any order).
+    var $niasRows = $('#niasAtletTable .nias-row');
+    function filterNiasTable() {
+        var words = $namaInput.val().toUpperCase().trim().split(/\s+/).filter(Boolean);
+        var shown = 0;
+        $niasRows.each(function() {
+            var nama = String($(this).data('nama') || '').toUpperCase();
+            var match = words.every(function(w) { return nama.indexOf(w) !== -1; });
+            $(this).toggle(match);
+            if (match) shown++;
+        });
+        $('#niasNoMatch').toggle($niasRows.length > 0 && shown === 0);
+    }
+    $namaInput.on('input', filterNiasTable);
+    $('#modalTambahAtlet').on('shown.bs.modal', filterNiasTable);
 
     // ── Auto-fill from NIAS datalist ──
     $namaInput.on('input', function() {
