@@ -118,6 +118,53 @@ class LombaController extends Controller
         return null;
     }
 
+    // ── Nomor lomba definitions (mirror VB6 frmA3Panitia) ─────────
+    // [kolom prefix di tabel A3, jarak yg tersimpan di A3, template GAYA]
+    // Kolom estafet menyimpan jarak TOTAL (ESTMON200 = 4 x 50 m), jadi
+    // nama gaya estafet memakai jarak per-leg (jarak / 4).
+    private const PERORANGAN_STYLES = [
+        ['MON', [50, 100, 200, 400, 800, 1500], '%d m Surface'],
+        ['SUB', [50, 100, 200, 400], '%d m Bifin'],
+        ['APN', [50], '%d m Apnea'],
+        ['IMM', [100, 400, 800], '%d m Immersion'],
+    ];
+    private const ESTAFET_STYLES = [
+        ['ESTMON',  [200, 400, 800], '4 x %d m Estafet Surface'],
+        ['ESTSUB',  [200, 400],      '4 x %d m Estafet Bifin'],
+        ['ESTMONM', [200, 400],      '4 x %d m Estafet Surface Mix'],
+        ['ESTSUBM', [200, 400],      '4 x %d m Estafet Bifin Mix'],
+    ];
+
+    private array $kickBifinCache = [];
+
+    // VB6 PublicModule.IsApneaReplacedByKickBifin: untuk KU E/F, "50 m Apnea"
+    // ditampilkan sebagai "50 m Kick Bifin" bila tSyaratPrestasi KU tsb punya
+    // "50 M KICK BIFIN" tetapi tidak punya "50 M APNEA".
+    private function isApneaReplacedByKickBifin(?string $ku): bool
+    {
+        $ku = strtoupper(trim((string) $ku));
+        if (!in_array($ku, ['E', 'F'], true)) {
+            return false;
+        }
+        return $this->kickBifinCache[$ku] ??= (
+            DB::table('tSyaratPrestasi')->where('KU', $ku)
+                ->whereRaw('UPPER(TRIM(GAYA)) = ?', ['50 M KICK BIFIN'])->exists()
+            && !DB::table('tSyaratPrestasi')->where('KU', $ku)
+                ->whereRaw('UPPER(TRIM(GAYA)) = ?', ['50 M APNEA'])->exists()
+        );
+    }
+
+    private function gayaLabel(string $prefix, int $dist, string $template, ?string $ku): string
+    {
+        if (str_starts_with($prefix, 'EST')) {
+            return sprintf($template, intdiv($dist, 4));
+        }
+        if ($prefix === 'APN' && $this->isApneaReplacedByKickBifin($ku)) {
+            return sprintf('%d m Kick Bifin', $dist);
+        }
+        return sprintf($template, $dist);
+    }
+
     // ── Index ─────────────────────────────────────────────────────
     public function index()
     {
@@ -394,7 +441,9 @@ class LombaController extends Controller
         foreach ($syaratRows as $r) {
             $gayaByKu[$r->KU][] = $r->GAYA;
         }
-        return view('lomba.form_a3_perorangan', compact('kontingen', 'atletList', 'activeStyles', 'kuList', 'a3Entries', 'gayaByKu'));
+        // KU yg nomor 50 m Apnea-nya tampil sebagai "50 m Kick Bifin" (VB6)
+        $kickBifinKus = array_values(array_filter(['E', 'F'], fn ($ku) => $this->isApneaReplacedByKickBifin($ku)));
+        return view('lomba.form_a3_perorangan', compact('kontingen', 'atletList', 'activeStyles', 'kuList', 'a3Entries', 'gayaByKu', 'kickBifinKus'));
     }
 
     public function saveA3Perorangan(Request $request)
@@ -601,18 +650,8 @@ class LombaController extends Controller
         $event = MstEvent::first();
 
         // ── Detail perorangan & estafet ───────────────────────────
-        $peroranganStyleDefs = [
-            ['MON', [50, 100, 200, 400, 800, 1500], '%d m Surface'],
-            ['SUB', [50, 100, 200, 400], '%d m Bifin'],
-            ['APN', [50], '%d m Apnea'],
-            ['IMM', [100, 400, 800], '%d m Immersion'],
-        ];
-        $estafetStyleDefs = [
-            ['ESTMON',  [200, 400, 800], '4 x %d m Estafet Surface'],
-            ['ESTSUB',  [200, 400],      '4 x %d m Estafet Bifin'],
-            ['ESTMONM', [200, 400],      '4 x %d m Estafet Surface Mix'],
-            ['ESTSUBM', [200, 400],      '4 x %d m Estafet Bifin Mix'],
-        ];
+        $peroranganStyleDefs = self::PERORANGAN_STYLES;
+        $estafetStyleDefs = self::ESTAFET_STYLES;
 
         $a3Entries = A3Entry::where('ASAL', $asal)->orderBy('NAMAATLET')->get();
         $peroranganDetails = [];
@@ -636,7 +675,7 @@ class LombaController extends Controller
                         $waktu = str_pad($mm, 2, '0', STR_PAD_LEFT) . ':' .
                                  str_pad($ss, 2, '0', STR_PAD_LEFT) . '.' .
                                  str_pad($hs, 2, '0', STR_PAD_LEFT);
-                        $gaya = sprintf($gayaTemplate, $dist);
+                        $gaya = $this->gayaLabel($prefix, $dist, $gayaTemplate, $entry->KU);
                         $gayaList[] = ['gaya' => $gaya, 'waktu' => $waktu];
                     }
                 }
@@ -689,19 +728,8 @@ class LombaController extends Controller
             }
 
             $insertCount = 0;
-            // Style definitions: [prefix, distances, gayaName template, category]
-            $peroranganStyles = [
-                ['MON', [50, 100, 200, 400, 800, 1500], '%d m Surface'],
-                ['SUB', [50, 100, 200, 400], '%d m Bifin'],
-                ['APN', [50], '%d m Apnea'],
-                ['IMM', [100, 400, 800], '%d m Immersion'],
-            ];
-            $estafetStyles = [
-                ['ESTMON',  [200, 400, 800], '4 x %d m Estafet Surface'],
-                ['ESTSUB',  [200, 400],      '4 x %d m Estafet Bifin'],
-                ['ESTMONM', [200, 400],      '4 x %d m Estafet Surface Mix'],
-                ['ESTSUBM', [200, 400],      '4 x %d m Estafet Bifin Mix'],
-            ];
+            $peroranganStyles = self::PERORANGAN_STYLES;
+            $estafetStyles = self::ESTAFET_STYLES;
 
             foreach ($a3Entries as $entry) {
                 $category = $entry->NOMOR === 'Estafet' ? 'estafet' : 'perorangan';
@@ -719,15 +747,13 @@ class LombaController extends Controller
                             $hs = $entry->$hsField ?? '';
                             $daftar = str_pad($mm, 2, '0', STR_PAD_LEFT) . ':' . str_pad($ss, 2, '0', STR_PAD_LEFT) . '.' . str_pad($hs, 2, '0', STR_PAD_LEFT);
 
-                            // Determine actual distance for the gaya name
-                            // For estafet, distance is the total (e.g. 4x50=200), so use the stored distance value
-                            $gayaName = sprintf($gayaTemplate, $dist);
+                            // Estafet: kolom A3 menyimpan jarak total (ESTMON200 = 4 x 50 m).
+                            // 50 m Apnea KU E/F bisa menjadi "50 m Kick Bifin".
+                            $gayaName = $this->gayaLabel($prefix, $dist, $gayaTemplate, $entry->KU);
 
-                            // Special: 800m Surface -> KU='OPEN'
+                            // VB6 (frmA3Panitia, versi terbaru): 800 m Surface memakai KU
+                            // atlet sendiri — penggantian ke 'OPEN' sudah dinonaktifkan.
                             $ku = $entry->KU;
-                            if ($prefix === 'MON' && $dist === 800) {
-                                $ku = 'OPEN';
-                            }
 
                             PesertaEmail::create([
                                 'KDEVENT'       => $event->KDEVENT,
@@ -795,7 +821,16 @@ class LombaController extends Controller
                     $col++;
                 }
 
-                $pesertaEmails = PesertaEmail::where('ASAL', $asal)->orderBy('NAMAATLET')->get();
+                // Urutan baris mengikuti VB6: NOMOR DESC (Perorangan dulu), GENDER,
+                // KU berdasar tgl lahir mulai (MstKU), KU, NAMAATLET, GAYA
+                $pesertaEmails = PesertaEmail::where('ASAL', $asal)
+                    ->orderBy('NOMOR', 'desc')
+                    ->orderBy('GENDER')
+                    ->orderByRaw('(SELECT MIN(K.LAHIRMULAI) FROM MstKU K WHERE K.KU = PesertaEmail.KU)')
+                    ->orderBy('KU')
+                    ->orderBy('NAMAATLET')
+                    ->orderBy('GAYA')
+                    ->get();
                 $rowIdx = 2;
                 foreach ($pesertaEmails as $pe) {
                     $tglMulai = $pe->TGLMULAIEVENT ? Date::PHPToExcel(\Carbon\Carbon::parse($pe->TGLMULAIEVENT)) : null;
@@ -880,6 +915,14 @@ class LombaController extends Controller
     // ── Shared biaya calculation ────────────────────────────────────
     private function calculateAndSaveBiaya($kontingen, $asal): array
     {
+        // Mengikuti VB6 frmDisplayDaftarDeposit.cmdProses:
+        //  - 1 baris rKwtDaftarDeposit untuk Perorangan (NOURUT 1) dan
+        //    1 baris untuk Estafet (NOURUT 2), masing-masing dg JMLATLET
+        //    (atlet / regu unik) dan JMLNOLOMBA (jml nomor yg diikuti).
+        //  - RPTOTDAFTAR = JMLNOLOMBA x RPTARIF (tarif per gaya / per team-gaya).
+        //  - Deposit (MstDeposit, berdasar jml atlet perorangan) dan biaya
+        //    lain-lain (MstBiayaExtra x jml atlet) hanya di baris Perorangan,
+        //    agar tidak dihitung ganda bagi kontingen yg ikut estafet.
         $allExtraFees = MstBiayaExtra::all();
 
         // 1. Delete existing records
@@ -889,81 +932,88 @@ class LombaController extends Controller
         $entries = PesertaEmail::where('ASAL', $asal)->orderBy('NAMAATLET')->get();
         $isEmpty = $entries->isEmpty();
 
-        $jmlAtlet = 0;
-        $totalNolomba = 0;
-        $jmlPerorangan = 0;
-        $jmlEstafet = 0;
+        $isEstafet = fn ($e) => stripos((string) $e->GAYA, 'estafet') !== false;
+        $perorangan = $entries->reject($isEstafet);
+        $estafet = $entries->filter($isEstafet);
+
+        // Atlet perorangan dibedakan nama+gender (KU 'OPEN' = atlet yg sama);
+        // regu estafet dibedakan nama regu+KU+gender (nama regu sering kembar antar KU).
+        $jmlAtlet = $perorangan->map(fn ($e) => strtoupper(trim($e->NAMAATLET)) . '|' . trim($e->GENDER))->unique()->count();
+        $jmlRegu = $estafet->map(fn ($e) => strtoupper(trim($e->NAMAATLET)) . '|' . trim($e->KU) . '|' . trim($e->GENDER))->unique()->count();
+        $jmlPerorangan = $perorangan->count();
+        $jmlEstafet = $estafet->count();
+        $totalNolomba = $jmlPerorangan + $jmlEstafet;
+
+        $rpTarifPerorangan = (int) \App\Models\AppSetting::get('lomba_tarif_perorangan', '40000');
+        $rpTarifEstafet = (int) \App\Models\AppSetting::get('lomba_tarif_estafet', '200000');
+
         $rpTotDaftar = 0;
         $rpDeposit = 0;
         $rpLain = 0;
         $rpTotal = 0;
 
         if (!$isEmpty) {
-            // 3. Group by athlete (perorangan only)
-            $athletes = [];
-            foreach ($entries as $e) {
-                if ($e->NOMOR === 'Perorangan') {
-                    $key = $e->NAMAATLET . '|' . $e->GENDER;
-                    if (!isset($athletes[$key])) {
-                        $athletes[$key] = true;
-                    }
-                }
-                $totalNolomba++;
-            }
-            $jmlAtlet = count($athletes);
+            $base = [
+                'TGLLUNAS'    => now(),
+                'ASAL'        => $asal,
+                'NAMACLUB'    => $this->buildNamaClub($kontingen),
+                'JENISDOM'    => $this->getJenisDom($kontingen),
+                'NAMAKOTADOM' => $this->getKotaDom($kontingen),
+                'NAMAPROPDOM' => strtoupper(trim($kontingen->provinsi)),
+                'NAMANEGDOM'  => 'INDONESIA',
+                'NOKWT'       => 'KWT-' . strtoupper(substr($asal, 0, 3)) . date('ym'),
+            ];
 
-            // 4. Tariffs from AppSetting
-            $rpTarifPerorangan = (int) \App\Models\AppSetting::get('lomba_tarif_perorangan', '40000');
-            $rpTarifEstafet = (int) \App\Models\AppSetting::get('lomba_tarif_estafet', '200000');
+            if ($jmlPerorangan > 0) {
+                $daftar = $jmlPerorangan * $rpTarifPerorangan;
 
-            $jmlPerorangan = $entries->where('NOMOR', 'Perorangan')->count();
-            $jmlEstafet = $entries->where('NOMOR', 'Estafet')->count();
-            $rpTotDaftar = ($jmlPerorangan * $rpTarifPerorangan) + ($jmlEstafet * $rpTarifEstafet);
-
-            // 5. Deposit
-            $rpDeposit = 0;
-            $adaDenda = MstDenda::count() > 0;
-            if ($adaDenda) {
                 $deposit = MstDeposit::where('JMLATLETMULAI', '<=', $jmlAtlet)
                     ->where('JMLATLETSAMPAI', '>=', $jmlAtlet)
                     ->first();
-                $rpDeposit = $deposit ? $deposit->RPDEPOSIT : 0;
+                $rpDeposit = $deposit ? (int) $deposit->RPDEPOSIT : 0;
+
+                $rpLain = (int) $allExtraFees->sum('RPBIAYAEXTRA') * $jmlAtlet;
+
+                KwtDaftarDeposit::create($base + [
+                    'NOURUT'        => '1',
+                    'NOMOR'         => 'Perorangan',
+                    'KDTARIF'       => 'G',
+                    'RPTARIF'       => $rpTarifPerorangan,
+                    'JMLATLET'      => $jmlAtlet,
+                    'JMLNOLOMBA'    => $jmlPerorangan,
+                    'RPTOTDAFTAR'   => $daftar,
+                    'RPDEPOSIT'     => $rpDeposit,
+                    'RPTOTDAFTDEPO' => $daftar + $rpDeposit,
+                    'RPLAIN'        => $rpLain,
+                    'RPTOTAL'       => $daftar + $rpDeposit + $rpLain,
+                ]);
+                $rpTotDaftar += $daftar;
             }
 
-            // 6. Extra fees
-            $rpLain = 0;
-            foreach ($allExtraFees as $extra) {
-                $rpLain += ($extra->RPBIAYAEXTRA * $jmlAtlet);
+            if ($jmlEstafet > 0) {
+                $daftar = $jmlEstafet * $rpTarifEstafet;
+
+                KwtDaftarDeposit::create($base + [
+                    'NOURUT'        => '2',
+                    'NOMOR'         => 'Estafet',
+                    'KDTARIF'       => 'T',
+                    'RPTARIF'       => $rpTarifEstafet,
+                    'JMLATLET'      => $jmlRegu,
+                    'JMLNOLOMBA'    => $jmlEstafet,
+                    'RPTOTDAFTAR'   => $daftar,
+                    'RPDEPOSIT'     => 0,
+                    'RPTOTDAFTDEPO' => $daftar,
+                    'RPLAIN'        => 0,
+                    'RPTOTAL'       => $daftar,
+                ]);
+                $rpTotDaftar += $daftar;
             }
 
-            // 7. Total
             $rpTotal = $rpTotDaftar + $rpDeposit + $rpLain;
-
-            // 8. Insert into rKwtDaftarDeposit
-            KwtDaftarDeposit::create([
-                'NOURUT'        => '1',
-                'TGLLUNAS'      => now(),
-                'ASAL'          => $asal,
-                'NAMACLUB'      => $this->buildNamaClub($kontingen),
-                'JENISDOM'      => strtoupper(trim($kontingen->jenis_wilayah ?? 'KOTA')),
-                'NAMAKOTADOM'   => strtoupper(trim($kontingen->nama_wilayah ?? $kontingen->provinsi)),
-                'NAMAPROPDOM'   => strtoupper(trim($kontingen->provinsi)),
-                'NAMANEGDOM'    => 'INDONESIA',
-                'NOMOR'         => 'Perorangan',
-                'JMLATLET'      => $jmlAtlet,
-                'JMLNOLOMBA'    => $totalNolomba,
-                'RPTARIF'       => $rpTarifPerorangan,
-                'RPTOTDAFTAR'   => $rpTotDaftar,
-                'RPDEPOSIT'     => $rpDeposit,
-                'RPTOTDAFTDEPO' => $rpTotDaftar + $rpDeposit,
-                'RPLAIN'        => $rpLain,
-                'RPTOTAL'       => $rpTotal,
-                'NOKWT'         => 'KWT-' . strtoupper(substr($asal, 0, 3)) . date('ym'),
-            ]);
         }
 
         return compact(
-            'jmlAtlet', 'totalNolomba', 'jmlPerorangan', 'jmlEstafet',
+            'jmlAtlet', 'jmlRegu', 'totalNolomba', 'jmlPerorangan', 'jmlEstafet',
             'rpTotDaftar', 'rpDeposit', 'rpLain', 'rpTotal', 'isEmpty'
         );
     }
@@ -984,17 +1034,13 @@ class LombaController extends Controller
             // If calculation fails (e.g. no data), just show empty state
         }
 
-        $feeRecords = KwtDaftarDeposit::where('ASAL', $asal)->orderBy('NOMOR')->get();
+        $feeRecords = KwtDaftarDeposit::where('ASAL', $asal)->orderBy('NOURUT')->get();
         $extraFees = MstBiayaExtra::all();
         $pesertaEmailCount = PesertaEmail::where('ASAL', $asal)->count();
-        $entries = PesertaEmail::where('ASAL', $asal)->get();
-        $jmlPerorangan = $entries->where('NOMOR', 'Perorangan')->count();
-        $jmlEstafet = $entries->where('NOMOR', 'Estafet')->count();
-        $adaDenda = MstDenda::count() > 0;
-        $deposits = $adaDenda ? MstDeposit::orderBy('JMLATLETMULAI')->get() : collect();
+        $deposits = MstDeposit::orderBy('JMLATLETMULAI')->get();
         $lombaTarifPerorangan = (int) \App\Models\AppSetting::get('lomba_tarif_perorangan', '40000');
         $lombaTarifEstafet = (int) \App\Models\AppSetting::get('lomba_tarif_estafet', '200000');
-        return view('lomba.hitung_biaya', compact('kontingen', 'feeRecords', 'extraFees', 'pesertaEmailCount', 'jmlPerorangan', 'jmlEstafet', 'adaDenda', 'deposits', 'lombaTarifPerorangan', 'lombaTarifEstafet'));
+        return view('lomba.hitung_biaya', compact('kontingen', 'feeRecords', 'extraFees', 'pesertaEmailCount', 'deposits', 'lombaTarifPerorangan', 'lombaTarifEstafet'));
     }
 
     public function runHitungBiaya()
@@ -1016,7 +1062,7 @@ class LombaController extends Controller
             $rpTarifEstafet = (int) \App\Models\AppSetting::get('lomba_tarif_estafet', '200000');
 
             return redirect()->route('lomba.biaya')
-                ->with('success', "Perhitungan biaya selesai! Jml Atlet: {$result['jmlAtlet']}, Perorangan: {$result['jmlPerorangan']} x Rp " . number_format($rpTarifPerorangan, 0, ',', '.') . ", Estafet: {$result['jmlEstafet']} x Rp " . number_format($rpTarifEstafet, 0, ',', '.') . ", Total: Rp " . number_format($result['rpTotal'], 0, ',', '.'));
+                ->with('success', "Perhitungan biaya selesai! Jml Atlet: {$result['jmlAtlet']}, Regu Estafet: {$result['jmlRegu']}, Perorangan: {$result['jmlPerorangan']} x Rp " . number_format($rpTarifPerorangan, 0, ',', '.') . ", Estafet: {$result['jmlEstafet']} x Rp " . number_format($rpTarifEstafet, 0, ',', '.') . ", Total: Rp " . number_format($result['rpTotal'], 0, ',', '.'));
         } catch (\Exception $e) {
             return redirect()->back()->with('error', 'Gagal menghitung biaya: ' . $e->getMessage());
         }

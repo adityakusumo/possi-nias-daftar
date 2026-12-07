@@ -67,6 +67,12 @@
 <option value="">-- Pilih Atlet dulu --</option>
 </select>
 </div>
+<div class="col-md-2 d-flex align-items-end">
+<div class="form-check mb-2" title="Nomor 800 m Surface KU OPEN: bisa diikuti atlet dari KU mana pun">
+<input class="form-check-input" type="checkbox" id="chkOpen">
+<label class="form-check-label" for="chkOpen">KU OPEN (800 m Surface)</label>
+</div>
+</div>
 </div>
 
 {{-- Dynamic time input area --}}
@@ -211,48 +217,61 @@ const activeStyles = new Set([
     @endforeach
 ]);
 
+// KU yang nomor "50 m Apnea"-nya dilombakan sebagai "50 m Kick Bifin" (VB6)
+const kickBifinKus = new Set(@json($kickBifinKus));
+const APNEA = '50 m Apnea';
+const OPEN_GAYA = '800 m Surface';
+
 $(document).ready(function() {
     var $atletSelect = $('#atletSelect');
     var $gayaSelect = $('#gayaSelect');
 
-    // When athlete changes, rebuild gaya dropdown based on KU
-    $atletSelect.on('change', function() {
-        var ku = $(this).find(':selected').data('ku');
+    // Rebuild gaya dropdown: NOLOMBAAKTIF ∩ tSyaratPrestasi(KU), seperti VB6.
+    // KU OPEN dicentang → hanya 800 m Surface, untuk KU mana pun.
+    function rebuildGaya() {
+        var ku = String($atletSelect.find(':selected').data('ku') || '').toUpperCase();
         var $gaya = $gayaSelect;
         $gaya.empty();
+        $('#timeEntryArea').addClass('d-none');
 
         if (!ku) {
             $gaya.append('<option value="">-- Pilih Atlet dulu --</option>');
-            $('#timeEntryArea').addClass('d-none');
             return;
         }
 
-        // Get gaya for this KU from tSyaratPrestasi
-        var eligible = gayaByKu[ku] || [];
-        // Also try uppercase KU (some data has 'A', some 'a')
-        if (eligible.length === 0) eligible = gayaByKu[ku.toUpperCase()] || [];
-
-        // Filter: only include styles that are in activeStyles (NOLOMBAAKTIF)
-        var filtered = eligible.filter(function(g) { return activeStyles.has(g); });
+        var filtered;
+        if ($('#chkOpen').is(':checked')) {
+            filtered = activeStyles.has(OPEN_GAYA) ? [OPEN_GAYA] : [];
+        } else {
+            var eligible = gayaByKu[ku] || [];
+            filtered = eligible.filter(function(g) { return activeStyles.has(g); });
+            // 50 m Apnea tetap tampil (sbg Kick Bifin) bila KU-nya diganti Kick Bifin
+            if (kickBifinKus.has(ku) && activeStyles.has(APNEA) && filtered.indexOf(APNEA) === -1) {
+                filtered.push(APNEA);
+            }
+        }
 
         if (filtered.length === 0) {
             $gaya.append('<option value="">-- Tidak ada gaya untuk KU ini --</option>');
-            $('#timeEntryArea').addClass('d-none');
             return;
         }
 
         $gaya.append('<option value="">-- Pilih Gaya --</option>');
         filtered.forEach(function(g) {
-            $gaya.append('<option value="' + g + '">' + g + '</option>');
+            var label = (g === APNEA && kickBifinKus.has(ku)) ? '50 m Kick Bifin' : g;
+            $gaya.append($('<option>').val(g).text(label));
         });
-    });
+    }
+
+    $atletSelect.on('change', rebuildGaya);
+    $('#chkOpen').on('change', rebuildGaya);
 
     // When gaya selected, show time entry area
     $gayaSelect.on('change', function() {
         var label = $(this).val();
         if (label && gayaMap[label]) {
             var g = gayaMap[label];
-            $('#gayaLabel').text(label);
+            $('#gayaLabel').text($(this).find(':selected').text());
             $('#gayaPrefix').val(g.prefix);
             $('#gayaDist').val(g.dist);
             $('#timeMM').val('');

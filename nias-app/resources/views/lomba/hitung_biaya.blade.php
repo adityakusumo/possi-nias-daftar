@@ -26,6 +26,12 @@
 Perhitungan biaya berdasarkan data di <strong>PesertaEmail</strong>. Jalankan <strong>Proses Form A3</strong> terlebih dahulu jika ada perubahan.
 </div>
 
+@php
+    $rowPerorangan = $feeRecords->firstWhere('NOMOR', 'Perorangan');
+    $rowEstafet    = $feeRecords->firstWhere('NOMOR', 'Estafet');
+    $grandTotal    = $feeRecords->sum('RPTOTAL');
+    $rp = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.');
+@endphp
 <div class="row g-3 mb-4">
 <div class="col-md-3">
 <div class="card section-card text-center p-3">
@@ -35,19 +41,19 @@ Perhitungan biaya berdasarkan data di <strong>PesertaEmail</strong>. Jalankan <s
 </div>
 <div class="col-md-3">
 <div class="card section-card text-center p-3">
-<div class="h3 mb-0 text-primary">{{ count($feeRecords) > 0 ? $feeRecords->first()->JMLATLET : 0 }}</div>
-<div class="text-muted small">Atlet (unik)</div>
+<div class="h3 mb-0 text-primary">{{ $rowPerorangan->JMLATLET ?? 0 }} <span class="fs-6 text-muted">/ {{ $rowEstafet->JMLATLET ?? 0 }}</span></div>
+<div class="text-muted small">Atlet Perorangan / Regu Estafet</div>
 </div>
 </div>
 <div class="col-md-3">
 <div class="card section-card text-center p-3">
-<div class="h3 mb-0 text-primary">{{ count($feeRecords) > 0 ? $feeRecords->first()->JMLNOLOMBA : 0 }}</div>
+<div class="h3 mb-0 text-primary">{{ $feeRecords->sum('JMLNOLOMBA') }}</div>
 <div class="text-muted small">Total Nomor Lomba</div>
 </div>
 </div>
 <div class="col-md-3">
 <div class="card section-card text-center p-3">
-<div class="h3 mb-0 text-success">{{ count($feeRecords) > 0 ? 'Rp ' . number_format($feeRecords->first()->RPTOTAL, 0, ',', '.') : 'Rp 0' }}</div>
+<div class="h3 mb-0 text-success">{{ $rp($grandTotal) }}</div>
 <div class="text-muted small">Total Biaya</div>
 </div>
 </div>
@@ -72,26 +78,40 @@ Belum ada data di PesertaEmail. Jalankan <a href="{{ route('lomba.proses') }}" c
 
 {{-- Detail Biaya --}}
 @if(count($feeRecords) > 0)
-@php $fee = $feeRecords->first(); @endphp
 <div class="card section-card mb-3">
 <div class="card-header bg-white py-2">
-<span class="fw-bold"><i class="bi bi-receipt me-1"></i>Rincian Biaya</span>
+<span class="fw-bold"><i class="bi bi-receipt me-1"></i>Rincian Biaya Pendaftaran + Deposit</span>
 </div>
-<div class="card-body">
-<table class="table table-bordered">
-<tr><th style="width:250px">Jumlah Atlet</th><td>{{ $fee->JMLATLET }} orang</td></tr>
-<tr><th>Jumlah Entry Perorangan</th><td>{{ $jmlPerorangan }} nomor</td></tr>
-<tr><th>Jumlah Entry Estafet</th><td>{{ $jmlEstafet }} nomor</td></tr>
-<tr><th>Tarif Perorangan</th><td>{{ $jmlPerorangan }} x Rp {{ number_format($lombaTarifPerorangan, 0, ',', '.') }} = Rp {{ number_format($jmlPerorangan * $lombaTarifPerorangan, 0, ',', '.') }}</td></tr>
-<tr><th>Tarif Estafet</th><td>{{ $jmlEstafet }} x Rp {{ number_format($lombaTarifEstafet, 0, ',', '.') }} = Rp {{ number_format($jmlEstafet * $lombaTarifEstafet, 0, ',', '.') }}</td></tr>
-<tr><th>Total Biaya Daftar</th><td>Rp {{ number_format($fee->RPTOTDAFTAR, 0, ',', '.') }}</td></tr>
-@if($adaDenda)
-<tr><th>Deposit</th><td>Rp {{ number_format($fee->RPDEPOSIT, 0, ',', '.') }}</td></tr>
-@endif
-<tr><th>Biaya Lain-lain</th><td>Rp {{ number_format($fee->RPLAIN, 0, ',', '.') }}</td></tr>
-<tr class="table-success fw-bold"><th>TOTAL</th><td>Rp {{ number_format($fee->RPTOTAL, 0, ',', '.') }}</td></tr>
+<div class="card-body p-0">
+<div class="table-responsive">
+<table class="table table-bordered table-sm mb-0 align-middle">
+<thead class="table-light text-center small">
+<tr><th>Nomor</th><th>Tarif</th><th>Atlet/Regu</th><th>Jml Nmr</th><th>Pendaftaran</th><th>Deposit</th><th>Daftar+Deposit</th><th>Lain-2</th><th>Total</th></tr>
+</thead>
+<tbody>
+@foreach($feeRecords as $fee)
+<tr>
+<td>{{ $fee->NOMOR }}</td>
+<td class="text-end">{{ $rp($fee->RPTARIF) }}</td>
+<td class="text-center">{{ $fee->JMLATLET }}</td>
+<td class="text-center">{{ $fee->JMLNOLOMBA }}</td>
+<td class="text-end">{{ $rp($fee->RPTOTDAFTAR) }}</td>
+<td class="text-end">{{ $rp($fee->RPDEPOSIT) }}</td>
+<td class="text-end">{{ $rp($fee->RPTOTDAFTDEPO) }}</td>
+<td class="text-end">{{ $rp($fee->RPLAIN) }}</td>
+<td class="text-end">{{ $rp($fee->RPTOTAL) }}</td>
+</tr>
+@endforeach
+</tbody>
+<tfoot>
+<tr class="table-success fw-bold">
+<td colspan="8" class="text-end">TOTAL</td>
+<td class="text-end">{{ $rp($grandTotal) }}</td>
+</tr>
+</tfoot>
 </table>
-<small class="text-muted">No. Kwitansi: {{ $fee->NOKWT }}</small>
+</div>
+<div class="px-3 py-2"><small class="text-muted">No. Kwitansi: {{ $feeRecords->first()->NOKWT }} · Deposit &amp; biaya lain-lain dihitung dari jumlah atlet perorangan.</small></div>
 </div>
 </div>
 @endif
@@ -108,12 +128,12 @@ Belum ada data di PesertaEmail. Jalankan <a href="{{ route('lomba.proses') }}" c
 <table class="table table-sm table-bordered">
 <thead class="table-light"><tr><th>Nomor</th><th>Tarif</th></tr></thead>
 <tbody>
-<tr><td>Perorangan (per nomor)</td><td>Rp {{ number_format($lombaTarifPerorangan, 0, ',', '.') }}</td></tr>
-<tr><td>Estafet (per nomor)</td><td>Rp {{ number_format($lombaTarifEstafet, 0, ',', '.') }}</td></tr>
+<tr><td>Perorangan (per gaya)</td><td>Rp {{ number_format($lombaTarifPerorangan, 0, ',', '.') }}</td></tr>
+<tr><td>Estafet (per team/gaya)</td><td>Rp {{ number_format($lombaTarifEstafet, 0, ',', '.') }}</td></tr>
 </tbody>
 </table>
 </div>
-@if($adaDenda)
+@if($deposits->count() > 0)
 <div class="col-md-3">
 <h6 class="fw-bold">Deposit (per range atlet)</h6>
 <table class="table table-sm table-bordered">
