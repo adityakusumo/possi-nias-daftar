@@ -29,7 +29,7 @@
 <span class="fw-bold"><i class="bi bi-people me-1"></i>Entry Waktu Estafet</span>
 </div>
 <div class="card-body">
-<form method="POST" action="{{ route('lomba.save_a3_estafet') }}">
+<form method="POST" action="{{ route('lomba.save_a3_estafet') }}" id="formEntriA3">
 @csrf
 
 <div class="row g-3">
@@ -285,7 +285,8 @@ $(document).ready(function() {
     });
 
     // Hook form submit: inject time field names
-    $('form').on('submit', function() {
+    // hanya form entri waktu (bukan tombol Hapus / form lain di halaman)
+    $('#formEntriA3').on('submit', function() {
         var prefix = $('#gayaPrefix').val();
         var dist = $('#gayaDist').val();
         if (!prefix || !dist) {
