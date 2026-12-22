@@ -3,9 +3,6 @@
 
 @push('styles')
 <style>
-    /* Tombol event: kartu kecil yang bisa diklik */
-    .event-btn { min-width: 220px; text-align: left; }
-    .event-btn .event-nama { font-weight: 700; }
     /* Kolom nama tetap terlihat saat tabel di-scroll ke samping */
     .statistik-table th.sticky-col,
     .statistik-table td.sticky-col { position: sticky; left: 0; z-index: 1; background: #fff; }
@@ -64,20 +61,38 @@
                 <i class="bi bi-inbox me-2"></i>Belum ada hasil lomba yang diimport.
             </div>
         @else
-        <div class="d-flex flex-wrap gap-2 mb-4">
-            @foreach($events as $ev)
-                {{-- Klik tombol = buka event itu; filter lain direset --}}
-                <a href="{{ route('nias.statistik', array_filter(['event' => $ev->id, 'club' => request('club')])) }}"
-                   class="btn event-btn {{ $event && $event->id === $ev->id ? 'btn-primary' : 'btn-outline-primary' }}">
-                    {{-- Hanya nama event yang ditampilkan; kode event (mis. GubCup2026) disembunyikan --}}
-                    <div class="event-nama">{{ $ev->namaevent }}</div>
-                    <div class="small opacity-75">
-                        {{ $ev->tglmulai?->format('d/m/Y') }}{{ $ev->tglakhir && $ev->tglakhir != $ev->tglmulai ? ' – ' . $ev->tglakhir->format('d/m/Y') : '' }}
-                        · {{ $jumlahPerEvent[$ev->id] ?? 0 }} atlet
-                    </div>
-                </a>
-            @endforeach
-        </div>
+        {{-- Dropdown event (bukan tombol) supaya halaman tetap rapi walau event sudah banyak.
+             Dikelompokkan per tahun; bisa diketik untuk mencari (Select2).
+             Memilih event langsung membuka hasilnya; filter lain direset. --}}
+        <form method="GET" action="{{ route('nias.statistik') }}" class="row g-2 align-items-center mb-4" id="formEvent">
+            @if(request('club'))
+                <input type="hidden" name="club" value="{{ request('club') }}">
+            @endif
+            <div class="col-lg-8">
+                <select name="event" id="pilihEvent" class="form-select" required>
+                    <option value="">— Pilih event ({{ $events->count() }} event tersedia) —</option>
+                    @foreach($events->groupBy(fn ($ev) => $ev->tglmulai?->format('Y') ?? 'Lainnya') as $tahun => $daftar)
+                    <optgroup label="{{ $tahun }}">
+                        @foreach($daftar as $ev)
+                        {{-- Hanya nama event yang ditampilkan; kode event (mis. GubCup2026) disembunyikan --}}
+                        <option value="{{ $ev->id }}" {{ $event && $event->id === $ev->id ? 'selected' : '' }}>
+                            {{ $ev->namaevent }} — {{ $ev->tglmulai?->format('d/m/Y') }} ({{ $jumlahPerEvent[$ev->id] ?? 0 }} atlet)
+                        </option>
+                        @endforeach
+                    </optgroup>
+                    @endforeach
+                </select>
+            </div>
+            {{-- Cadangan bila JavaScript mati: tombol untuk membuka event terpilih --}}
+            <noscript><div class="col-auto"><button class="btn btn-primary">Tampilkan</button></div></noscript>
+            @if($event)
+            <div class="col-lg-4 small text-muted">
+                <i class="bi bi-calendar-event me-1"></i>
+                {{ $event->tglmulai?->format('d/m/Y') }}{{ $event->tglakhir && $event->tglakhir != $event->tglmulai ? ' – ' . $event->tglakhir->format('d/m/Y') : '' }}
+                @if($event->lokasi)<br><i class="bi bi-geo-alt me-1"></i>{{ $event->lokasi }}@endif
+            </div>
+            @endif
+        </form>
         @endif
 
         @if($event)
@@ -220,3 +235,19 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+// Dropdown event: bisa diketik untuk mencari, dan langsung membuka event saat dipilih
+$(function () {
+    const $pilih = $('#pilihEvent');
+    if (!$pilih.length) return;
+    if ($.fn.select2) {
+        $pilih.select2({ theme: 'bootstrap-5', width: '100%', placeholder: $pilih.find('option:first').text() });
+    }
+    $pilih.on('change', function () {
+        if (this.value) document.getElementById('formEvent').submit();
+    });
+});
+</script>
+@endpush
