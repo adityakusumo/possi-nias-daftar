@@ -185,7 +185,9 @@
         // Label di titik paling kiri/kanan diratakan ke dalam supaya tidak menabrak sumbu
         const anchor = pts.length > 1 && best === 0 ? 'start' : (pts.length > 1 && best === pts.length - 1 ? 'end' : 'middle');
         const dx = anchor === 'start' ? -6 : (anchor === 'end' ? 6 : 0);
-        el('text', { x: x(best) + dx, y: y(pts[best].detik) - 12, 'text-anchor': anchor, class: 'best-label' },
+        // Waktu terbaik = titik paling bawah, jadi labelnya ditaruh di BAWAH titik
+        // supaya tidak tertimpa garis yang naik ke kiri/kanan.
+        el('text', { x: x(best) + dx, y: y(pts[best].detik) + 22, 'text-anchor': anchor, class: 'best-label' },
             'Terbaik ' + pts[best].waktu);
 
         // Garis bantu vertikal saat hover + titik data
