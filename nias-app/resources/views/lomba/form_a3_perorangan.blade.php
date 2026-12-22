@@ -178,17 +178,24 @@
 @push('scripts')
 <script>
 // Gaya database: label → { prefix, dist }
+// Peta gaya -> kolom waktu A3 dari LombaController::PERORANGAN_STYLES
+// (sumber yang sama dengan proses simpan), mis. "100 m Bifin" -> SUB100.
+// "50 m Kick Bifin" = nomor Apnea yang tampil dg nama lain (VB6) -> APN50.
+@php
+    $petaGaya = [];
+    foreach (\App\Http\Controllers\LombaController::PERORANGAN_STYLES as [$pfx, $jarakList, $template]) {
+        foreach ($jarakList as $jarak) {
+            $petaGaya[strtoupper(sprintf($template, $jarak))] = ['prefix' => $pfx, 'dist' => $jarak];
+        }
+    }
+    $petaGaya['50 M KICK BIFIN'] = ['prefix' => 'APN', 'dist' => 50];
+@endphp
 const gayaMap = {
     @foreach($activeStyles as $s)
-        @php
-            $label = $s->GAYA;
-            $parts = explode(' ', $label);
-            $dist = (int)($parts[0] ?? 0);
-            $gayaName = strtolower($parts[2] ?? '');
-            $prefixMap = ['surface' => 'MON', 'bifin' => 'SUB', 'apnea' => 'APN', 'immersion' => 'IMM'];
-            $prefix = $prefixMap[$gayaName] ?? 'MON';
-        @endphp
-    "{{ $label }}": { prefix: "{{ $prefix }}", dist: {{ $dist }} },
+        @php $peta = $petaGaya[strtoupper(trim($s->GAYA))] ?? null; @endphp
+        @if($peta)
+    "{{ $s->GAYA }}": { prefix: "{{ $peta['prefix'] }}", dist: {{ $peta['dist'] }} },
+        @endif
     @endforeach
 };
 

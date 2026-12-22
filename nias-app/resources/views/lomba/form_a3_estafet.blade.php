@@ -188,23 +188,24 @@
 @push('scripts')
 <script>
 // Estafet gaya database: label → { prefix, dist }
+// Peta gaya -> kolom waktu A3 diambil dari LombaController::ESTAFET_STYLES
+// (sumber yang sama dengan proses simpan, Proses Form A3 & Anggota Estafet),
+// mis. "4 x 100 m Estafet Bifin" -> ESTSUB400. Dulu prefix ditebak dari kata
+// pada nama gaya dan salah: semua gaya jatuh ke kolom Surface (ESTMON).
+@php
+    $petaGaya = [];
+    foreach (\App\Http\Controllers\LombaController::ESTAFET_STYLES as [$pfx, $jarakList, $template]) {
+        foreach ($jarakList as $jarak) {
+            $petaGaya[strtoupper(sprintf($template, intdiv($jarak, 4)))] = ['prefix' => $pfx, 'dist' => $jarak];
+        }
+    }
+@endphp
 const estafetMap = {
     @foreach($activeStyles as $s)
-        @php
-            $label = $s->GAYA;
-            $parts = explode(' ', $label);
-            $leg = (int)($parts[2] ?? 0);
-            $type = implode(' ', array_slice($parts, 4)); // "Surface", "Bifin", "Surface Mix", "Bifin Mix"
-            $totalDist = $leg * 4;
-            $prefixMap = [
-                'Surface'     => 'ESTMON',
-                'Bifin'       => 'ESTSUB',
-                'Surface Mix' => 'ESTMONM',
-                'Bifin Mix'   => 'ESTSUBM',
-            ];
-            $prefix = $prefixMap[$type] ?? 'ESTMON';
-        @endphp
-    "{{ $label }}": { prefix: "{{ $prefix }}", dist: {{ $totalDist }} },
+        @php $peta = $petaGaya[strtoupper(trim($s->GAYA))] ?? null; @endphp
+        @if($peta)
+    "{{ $s->GAYA }}": { prefix: "{{ $peta['prefix'] }}", dist: {{ $peta['dist'] }} },
+        @endif
     @endforeach
 };
 
