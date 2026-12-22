@@ -23,8 +23,8 @@
             {{ $isAdmin ? (request('club') ?: 'Semua Club') : $namaclub }}
         </h5>
         <div class="d-flex gap-2">
-            {{-- Tombol export hanya muncul setelah event dipilih --}}
-            @if($event)
+            {{-- Tombol export: per event (setelah event dipilih) atau semua event dalam 1 file --}}
+            @if($events->isNotEmpty())
             <div class="btn-group">
                 <button type="button" class="btn btn-success btn-sm fw-semibold shadow-sm dropdown-toggle"
                         data-bs-toggle="dropdown" aria-expanded="false">
@@ -32,10 +32,20 @@
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end">
                     {{-- Export ikut semua filter yang sedang aktif di halaman --}}
+                    @if($event)
+                    <li><h6 class="dropdown-header">Event ini saja</h6></li>
                     <li><a class="dropdown-item" href="{{ route('nias.statistik.export', array_merge(request()->except('page'), ['format' => 'xlsx'])) }}">
                         <i class="bi bi-file-earmark-excel me-1"></i>Excel (.xlsx)</a></li>
                     <li><a class="dropdown-item" href="{{ route('nias.statistik.export', array_merge(request()->except('page'), ['format' => 'csv'])) }}">
                         <i class="bi bi-filetype-csv me-1"></i>CSV (.csv)</a></li>
+                    <li><hr class="dropdown-divider"></li>
+                    @endif
+                    {{-- Semua event dalam 1 file: sheet "Perbandingan" (atlet x gaya, kolom per event) + 1 sheet per event --}}
+                    <li><h6 class="dropdown-header">Semua event (untuk perbandingan)</h6></li>
+                    <li><a class="dropdown-item" href="{{ route('nias.statistik.export', array_merge(request()->except('page'), ['event' => 'semua', 'format' => 'xlsx'])) }}">
+                        <i class="bi bi-file-earmark-excel me-1"></i>Excel (.xlsx) — perbandingan + 1 sheet per event</a></li>
+                    <li><a class="dropdown-item" href="{{ route('nias.statistik.export', array_merge(request()->except('page'), ['event' => 'semua', 'format' => 'csv'])) }}">
+                        <i class="bi bi-filetype-csv me-1"></i>CSV (.csv) — tabel perbandingan</a></li>
                 </ul>
             </div>
             @endif

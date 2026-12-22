@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\Process;
  *   No NIAS + Nama + Gender + Tanggal lahir di file lomba HARUS SAMA dengan
  *   data di tabel NIAS. Kalau salah satu beda, hasil tetap disimpan tetapi
  *   tidak ditempelkan ke atlet mana pun (nonias = NULL) dan tidak tampil.
+ *   Pengecualian: tanggal lahir dengan tanggal & bulan tertukar tetap
+ *   diterima (salah ketik dd/mm vs mm/dd yang sering terjadi di file lomba).
  *
  * Import ulang event yang sama aman: hasil lama event itu dihapus lalu
  * diganti dengan isi file yang baru (dalam satu transaksi).
@@ -32,7 +34,8 @@ class ImportHasilLomba extends Command
         {mdb : Lokasi file .mdb hasil lomba}
         {--table= : Nama tabel hasil di .mdb (default: otomatis, mis. HasilLombaKU)}
         {--kdevent= : Kode event yang diimport (default: dari tabel MstEvent)}
-        {--dry-run : Hanya tampilkan ringkasan, tidak menulis ke database}';
+        {--dry-run : Hanya tampilkan ringkasan, tidak menulis ke database}
+        {--nama-file= : Nama file asli yang dicatat (dipakai halaman upload admin)}';
 
     protected $description = 'Import hasil lomba perorangan dari file .mdb ke Statistik Atlet';
 
@@ -97,17 +100,30 @@ class ImportHasilLomba extends Command
 
         // ── 4. Cocokkan tiap baris hasil dengan atlet NIAS ──────────────────
         $siap   = [];
-        $statistik = ['cocok' => 0, 'tanpa_nias' => 0, 'tidak_cocok' => 0];
+        $statistik = ['cocok' => 0, 'tanpa_nias' => 0, 'tidak_cocok' => 0, 'tgl_tertukar' => 0];
         $now = now();
         foreach ($rows as $r) {
             $nonias   = $this->bersihkanNonias($r['NONISDA'] ?? '');
             $tgllahir = $r['TGLLAHIR'] ?: null;
 
             $atlet = $nonias ? ($nias[$nonias] ?? null) : null;
-            $sama  = $atlet
+            $identitasSama = $atlet
                 && $this->normalNama($atlet->NAMA) === $this->normalNama($r['NAMAATLET'])
-                && $atlet->GENDER === $r['GENDER']
-                && (string) $atlet->TGLLAHIR === (string) $tgllahir;
+                && $atlet->GENDER === $r['GENDER'];
+
+            // Tanggal lahir harus sama. Pengecualian: tanggal & bulan tertukar
+            // (salah ketik dd/mm vs mm/dd di aplikasi lomba, mis. 2008-12-08
+            // tertulis 2008-08-12) tetap dianggap sama, karena No NIAS, nama
+            // dan gender sudah identik.
+            $tglPersis   = $identitasSama && (string) $atlet->TGLLAHIR === (string) $tgllahir;
+            $tglTertukar = $identitasSama && !$tglPersis
+                && $this->tukarTanggalBulan((string) $tgllahir) === (string) $atlet->TGLLAHIR;
+            $sama = $tglPersis || $tglTertukar;
+
+            if ($tglTertukar) {
+                $tgllahir = $atlet->TGLLAHIR; // simpan tanggal yang benar (versi NIAS)
+                $statistik['tgl_tertukar']++;
+            }
 
             if ($sama) {
                 $statistik['cocok']++;
@@ -142,8 +158,8 @@ class ImportHasilLomba extends Command
             ];
         }
 
-        $this->table(['Hasil perorangan', 'Cocok atlet NIAS', 'Tanpa No NIAS', 'No NIAS ada tapi data beda'], [[
-            count($siap), $statistik['cocok'], $statistik['tanpa_nias'], $statistik['tidak_cocok'],
+        $this->table(['Hasil perorangan', 'Cocok atlet NIAS', '(dari situ: tgl/bln tertukar)', 'Tanpa No NIAS', 'No NIAS ada tapi data beda'], [[
+            count($siap), $statistik['cocok'], $statistik['tgl_tertukar'], $statistik['tanpa_nias'], $statistik['tidak_cocok'],
         ]]);
 
         if ($this->option('dry-run')) {
@@ -153,12 +169,17 @@ class ImportHasilLomba extends Command
 
         // ── 5. Simpan dalam satu transaksi (gagal = tidak ada yang berubah) ─
         DB::transaction(function () use ($kdevent, $infoEvent, $mdb, $tabel, $siap, $statistik) {
-            $event = HasilEvent::updateOrCreate(['kdevent' => $kdevent], [
+            // Event dikenali dari kode + tanggal mulai: kode saja tidak unik antar
+            // tahun (Kejurda 2025 & 2026 sama-sama "Kejurda Selam 1").
+            // Import ulang file yang sama → event yang sama diperbarui, bukan dobel.
+            $event = HasilEvent::updateOrCreate([
+                'kdevent'  => $kdevent,
+                'tglmulai' => ($infoEvent['TGLMULAIEVENT'] ?? '') ?: null,
+            ], [
                 'namaevent'    => $infoEvent['NAMAEVENT'] ?? $kdevent,
-                'tglmulai'     => ($infoEvent['TGLMULAIEVENT'] ?? '') ?: null,
                 'tglakhir'     => ($infoEvent['TGLAKHIREVENT'] ?? '') ?: null,
                 'lokasi'       => $infoEvent['LOKASI'] ?? null,
-                'sumber_file'  => basename($mdb),
+                'sumber_file'  => $this->option('nama-file') ?: basename($mdb),
                 'sumber_tabel' => $tabel,
                 'jumlah_hasil' => count($siap),
                 'jumlah_cocok' => $statistik['cocok'],
@@ -185,7 +206,10 @@ class ImportHasilLomba extends Command
      */
     private function exportTable(string $mdb, string $table): array
     {
-        $proses = Process::timeout(300)->run(['mdb-export', '-T', '%Y-%m-%d', $mdb, $table]);
+        // Pakai path lengkap bila ada: saat dijalankan dari web (halaman upload admin)
+        // PATH milik PHP-FPM bisa kosong sehingga "mdb-export" saja tidak ditemukan.
+        $bin = is_executable('/usr/bin/mdb-export') ? '/usr/bin/mdb-export' : 'mdb-export';
+        $proses = Process::timeout(300)->run([$bin, '-T', '%Y-%m-%d', $mdb, $table]);
         if (!$proses->successful()) {
             $this->warn("  (tabel {$table} tidak bisa dibaca: " . trim($proses->errorOutput()) . ')');
             return [];
@@ -215,6 +239,18 @@ class ImportHasilLomba extends Command
     {
         $v = trim(ltrim(trim($v), "'"));
         return ($v === '' || $v === '-' || strtoupper($v) === 'NONIAS') ? null : $v;
+    }
+
+    /**
+     * "2008-08-12" → "2008-12-08" (tukar bulan dan tanggal).
+     * Hasilnya null kalau tanggal hasil tukar tidak valid (mis. tanggal 25 → bulan 25).
+     */
+    private function tukarTanggalBulan(string $tgl): ?string
+    {
+        if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $tgl, $m) || $m[2] === $m[3]) {
+            return null;
+        }
+        return checkdate((int) $m[3], (int) $m[2], (int) $m[1]) ? "{$m[1]}-{$m[3]}-{$m[2]}" : null;
     }
 
     /**

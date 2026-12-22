@@ -75,81 +75,232 @@ class StatistikAtletController extends Controller
     }
 
     /**
-     * Export tabel statistik event terpilih ke XLSX / CSV.
-     * Filter (club, cari, gender, gaya) sama persis dengan yang tampil di halaman.
+     * Export ke XLSX / CSV. Filter (club, cari, gender, gaya) sama persis
+     * dengan yang tampil di halaman.
+     *
+     *   ?event=ID     → 1 event: tabel atlet x gaya (seperti di layar)
+     *   ?event=semua  → SEMUA event dalam 1 file, untuk membandingkan:
+     *                   XLSX = sheet "Perbandingan" + 1 sheet per event,
+     *                   CSV  = hanya tabel perbandingan (CSV tidak punya sheet).
      */
     public function export(Request $request)
     {
         $user    = Auth::user();
         $isAdmin = $user->role === 'admin';
+        $format  = $request->get('format', 'xlsx') === 'csv' ? 'csv' : 'xlsx';
+        $scope   = $isAdmin ? ($request->club ?: 'SemuaClub') : $user->namaclub;
+        $waktu   = now()->format('Ymd_His');
 
+        // ── Semua event dalam satu file ─────────────────────────────────────
+        if ($request->event === 'semua') {
+            [$header, $rows] = $this->tabelPerbandingan($request, $user);
+            if (!$rows) {
+                return back()->with('error', 'Tidak ada data atlet untuk diekspor.');
+            }
+            $namaFile = 'StatistikAtlet_SemuaEvent_' . $this->slug($scope) . "_{$waktu}.{$format}";
+
+            if ($format === 'csv') {
+                return $this->kirimCsv($header, $rows, $namaFile);
+            }
+
+            // Sheet pertama = perbandingan, lalu satu sheet per event (event terbaru dulu)
+            $sheets = [['Perbandingan', $header, $rows, 'H2']];
+            foreach (HasilEvent::orderByDesc('tglmulai')->get() as $event) {
+                [$h, $r] = $this->tabelEvent($event, $request, $user);
+                if ($r) {
+                    // Tanggal di depan supaya nama sheet tetap beda walau terpotong 31 huruf
+                    // (mis. Kejurda 2025 vs Kejurda 2026)
+                    $sheets[] = [$event->tglmulai?->format('Y-m-d') . ' ' . $event->namaevent, $h, $r, 'C2'];
+                }
+            }
+            return $this->kirimXlsx($sheets, $namaFile);
+        }
+
+        // ── Satu event ──────────────────────────────────────────────────────
         $event = HasilEvent::find((int) $request->event);
         if (!$event) {
             return back()->with('error', 'Pilih event terlebih dahulu sebelum export.');
         }
 
-        $format = $request->get('format', 'xlsx') === 'csv' ? 'csv' : 'xlsx';
+        [$header, $rows] = $this->tabelEvent($event, $request, $user);
+        if (!$rows) {
+            return back()->with('error', 'Tidak ada data atlet untuk diekspor.');
+        }
 
+        $namaFile = 'StatistikAtlet_' . $this->slug($event->namaevent . '_' . $scope) . "_{$waktu}.{$format}";
+
+        return $format === 'csv'
+            ? $this->kirimCsv($header, $rows, $namaFile)
+            : $this->kirimXlsx([['Statistik Atlet', $header, $rows, 'C2']], $namaFile);
+    }
+
+    /**
+     * Tabel 1 event: baris = atlet, kolom = identitas + satu kolom per gaya.
+     * Mengembalikan [header, rows].
+     */
+    private function tabelEvent(HasilEvent $event, Request $request, $user): array
+    {
         $atlet = $this->queryAtletEvent($event, $request, $user)->get();
         if ($atlet->isEmpty()) {
-            return back()->with('error', 'Tidak ada data atlet untuk diekspor.');
+            return [[], []];
         }
 
         $daftarGaya = $this->daftarGaya($event);
         $hasil      = $this->hasilPerAtlet($event, $atlet->pluck('NONIAS'));
 
-        // Header: identitas atlet lalu satu kolom per gaya lomba
-        $header = ['NO', 'NAMA', 'NO NIAS', 'GENDER', 'TGL LAHIR', 'CLUB', 'KU'];
-        foreach ($daftarGaya as $gaya) {
-            $header[] = $gaya;
-        }
+        $header = array_merge(['NO', 'NAMA', 'NO NIAS', 'GENDER', 'TGL LAHIR', 'CLUB', 'KU'], $daftarGaya->all());
 
         $rows = [];
         foreach ($atlet as $i => $a) {
             $hasilAtlet = $hasil[$a->NONIAS] ?? collect();
-            $row = [
-                $i + 1,
-                $a->NAMA,
-                "'" . $a->NONIAS,  // tanda kutip agar Excel tidak membuang angka 0 di depan
-                $a->GENDER === 'Pa' ? 'Putra' : 'Putri',
-                $a->TGLLAHIR ? Carbon::parse($a->TGLLAHIR)->format('d/m/Y') : '',
-                $a->NAMACLUB,
+            $row = array_merge([$i + 1], $this->identitas($a), [
                 $hasilAtlet->flatten()->pluck('ku')->filter()->unique()->implode(', '),
-            ];
+            ]);
             foreach ($daftarGaya as $gaya) {
                 // Satu atlet bisa turun di gaya yang sama lebih dari sekali (beda KU) → digabung
                 $row[] = ($hasilAtlet[$gaya] ?? collect())->map(fn ($h) => $h->tampilan())->implode(' / ');
             }
             $rows[] = $row;
         }
+        return [$header, $rows];
+    }
 
-        $scope    = $isAdmin ? ($request->club ?: 'SemuaClub') : $user->namaclub;
-        $namaFile = 'StatistikAtlet_' . preg_replace('/[^A-Za-z0-9_]+/', '_', $event->namaevent . '_' . $scope)
-            . '_' . now()->format('Ymd_His') . '.' . $format;
+    /**
+     * Tabel perbandingan semua event: baris = atlet x gaya,
+     * kolom = satu kolom per event (urut dari event terlama) + waktu terbaik.
+     * Contoh: "Budi | 50 m Bifin | Kejurda 2025: 00:25.10 | GubCup 2026: 00:24.30 | Terbaik 00:24.30"
+     */
+    private function tabelPerbandingan(Request $request, $user): array
+    {
+        $events = HasilEvent::orderBy('tglmulai')->get();
 
-        if ($format === 'xlsx') {
-            $tmp = tempnam(sys_get_temp_dir(), 'statistik_xlsx_') . '.xlsx';
-            $spreadsheet = new Spreadsheet();
-            $sheet = $spreadsheet->getActiveSheet();
-            $sheet->setTitle('Statistik Atlet'); // tanpa kode event
+        // Atlet yang boleh dilihat + filter cari/gender, yang punya hasil di event mana pun
+        $query = $this->atletTerlihat($request, $user)
+            ->select('NONIAS', 'NAMA', 'GENDER', 'TGLLAHIR', 'NAMACLUB')
+            ->whereIn('NONIAS', HasilAtlet::select('nonias')->whereNotNull('nonias'));
+        if ($request->filled('search')) {
+            $s = $request->search;
+            $query->where(fn ($q) => $q->where('NAMA', 'like', "%{$s}%")->orWhere('NONIAS', 'like', "%{$s}%"));
+        }
+        if (in_array($request->gender, ['Pa', 'Pi'], true)) {
+            $query->where('GENDER', $request->gender);
+        }
+        if ($user->role === 'admin') {
+            $query->orderBy('NAMACLUB');
+        }
+        $atlet = $query->orderBy('NAMA')->get();
+        if ($atlet->isEmpty()) {
+            return [[], []];
+        }
+
+        // Semua hasil atlet-atlet tsb: [nonias => [gaya => [hasil...]]]
+        $hasil = HasilAtlet::whereIn('nonias', $atlet->pluck('NONIAS'))
+            ->when($request->filled('gaya'), fn ($q) => $q->where('gaya', $request->gaya))
+            ->orderBy('urut_gaya')
+            ->get()
+            ->groupBy('nonias')
+            ->map(fn ($b) => $b->groupBy('gaya'));
+
+        $header = array_merge(
+            ['NO', 'NAMA', 'NO NIAS', 'GENDER', 'TGL LAHIR', 'CLUB', 'GAYA'],
+            $events->pluck('namaevent')->all(),
+            ['WAKTU TERBAIK', 'EVENT WAKTU TERBAIK']
+        );
+
+        $rows = [];
+        $no = 0;
+        foreach ($atlet as $a) {
+            foreach ($hasil[$a->NONIAS] ?? [] as $gaya => $baris) {
+                $row = array_merge([++$no], $this->identitas($a), [$gaya]);
+                $terbaik = null; // hasil dengan waktu sah tercepat
+
+                foreach ($events as $ev) {
+                    $diEvent = $baris->where('hasil_event_id', $ev->id);
+                    $row[] = $diEvent->map(fn ($h) => $h->tampilan())->implode(' / ');
+                    foreach ($diEvent as $h) {
+                        if ($h->hasil && !$h->keterangan
+                            && (!$terbaik || $this->keDetik($h->hasil) < $this->keDetik($terbaik[0]->hasil))) {
+                            $terbaik = [$h, $ev];
+                        }
+                    }
+                }
+                $row[] = $terbaik ? $terbaik[0]->hasil : '';
+                $row[] = $terbaik ? $terbaik[1]->namaevent : '';
+                $rows[] = $row;
+            }
+        }
+        return [$header, $rows];
+    }
+
+    /** Kolom identitas atlet yang sama di semua tabel export. */
+    private function identitas($a): array
+    {
+        return [
+            $a->NAMA,
+            "'" . $a->NONIAS,  // tanda kutip agar Excel tidak membuang angka 0 di depan
+            $a->GENDER === 'Pa' ? 'Putra' : 'Putri',
+            $a->TGLLAHIR ? Carbon::parse($a->TGLLAHIR)->format('d/m/Y') : '',
+            $a->NAMACLUB,
+        ];
+    }
+
+    /**
+     * Tulis satu atau beberapa sheet ke file XLSX lalu kirim ke browser.
+     * $sheets = [[judul, header, rows, selKunci], ...]; selKunci = sel freeze pane
+     * (baris header + kolom identitas tetap terlihat saat di-scroll).
+     */
+    private function kirimXlsx(array $sheets, string $namaFile)
+    {
+        $spreadsheet = new Spreadsheet();
+        $spreadsheet->removeSheetByIndex(0);
+        $dipakai = [];
+
+        foreach ($sheets as [$judul, $header, $rows, $kunci]) {
+            // Judul sheet Excel: maks 31 karakter, tanpa : \ / ? * [ ], dan harus unik
+            $judul = substr(trim(preg_replace('/[:\\\\\/?*\[\]]/', ' ', $judul)), 0, 31) ?: 'Sheet';
+            for ($n = 2; in_array(strtolower($judul), $dipakai, true); $n++) {
+                $judul = substr($judul, 0, 27) . " ({$n})";
+            }
+            $dipakai[] = strtolower($judul);
+
+            $sheet = $spreadsheet->createSheet();
+            $sheet->setTitle($judul);
             $sheet->fromArray(array_merge([$header], $rows), null, 'A1');
 
+            // Nilai berawalan ' (No NIAS) ditulis sebagai TEKS tanpa tanda kutip,
+            // supaya angka 0 di depan tidak hilang dan tanda ' tidak ikut tampil di Excel.
+            foreach ($rows as $r => $row) {
+                foreach (array_values($row) as $c => $nilai) {
+                    if (is_string($nilai) && str_starts_with($nilai, "'")) {
+                        $sheet->setCellValueExplicit(
+                            Coordinate::stringFromColumnIndex($c + 1) . ($r + 2),
+                            substr($nilai, 1),
+                            \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING
+                        );
+                    }
+                }
+            }
             $lastCol = Coordinate::stringFromColumnIndex(count($header));
             $sheet->getStyle("A1:{$lastCol}1")->getFont()->setBold(true);
-            $sheet->freezePane('C2'); // kunci baris header + kolom nama saat di-scroll
+            $sheet->freezePane($kunci);
             foreach (range(1, count($header)) as $c) {
                 $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($c))->setAutoSize(true);
             }
-
-            (new Xlsx($spreadsheet))->save($tmp);
-            $spreadsheet->disconnectWorksheets();
-
-            return response()->download($tmp, $namaFile, [
-                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            ])->deleteFileAfterSend(true);
         }
+        $spreadsheet->setActiveSheetIndex(0);
 
-        // CSV: UTF-8 dengan BOM supaya Excel membaca huruf dengan benar
+        $tmp = tempnam(sys_get_temp_dir(), 'statistik_xlsx_') . '.xlsx';
+        (new Xlsx($spreadsheet))->save($tmp);
+        $spreadsheet->disconnectWorksheets();
+
+        return response()->download($tmp, $namaFile, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
+    }
+
+    /** Tulis tabel ke CSV (UTF-8 + BOM supaya Excel membaca huruf dengan benar). */
+    private function kirimCsv(array $header, array $rows, string $namaFile)
+    {
         $tmp = tempnam(sys_get_temp_dir(), 'statistik_csv_');
         $out = fopen($tmp, 'w');
         fwrite($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
@@ -162,6 +313,12 @@ class StatistikAtletController extends Controller
         return response()->download($tmp, $namaFile, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ])->deleteFileAfterSend(true);
+    }
+
+    /** Teks aman untuk nama file: selain huruf/angka diganti "_". */
+    private function slug(string $teks): string
+    {
+        return trim(preg_replace('/[^A-Za-z0-9]+/', '_', $teks), '_');
     }
 
     /**

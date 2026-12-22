@@ -11,14 +11,25 @@ waktu hasil lomba tiap atlet NIAS per event, plus halaman detail + grafik per at
   Bisa dipaksa dengan `--table=NamaTabel`.
 - **Hanya nomor perorangan**. Estafet tidak ditempelkan ke atlet.
 - **Pencocokan atlet**: No NIAS + nama + gender + tanggal lahir harus **sama** dengan
-  tabel `NIAS`. Nama dibandingkan tanpa peduli huruf besar/kecil, tanda baca, spasi.
+  tabel `NIAS`. Tanggal lahir dengan tanggal & bulan tertukar (salah ketik dd/mm,
+  banyak terjadi di file 2025) tetap diterima. Nama dibandingkan tanpa peduli huruf besar/kecil, tanda baca, spasi.
   Yang tidak cocok tetap disimpan (nonias = NULL) tapi tidak tampil, dan dicetak sebagai
   `tidak cocok: ...` saat import supaya bisa diperbaiki di DBNIAS/file lomba.
 - **Akses**: admin melihat semua; user lain hanya atlet yang **saat ini** terdaftar di
   club-nya (kolom `NIAS.NAMACLUB`). Mutasi club otomatis berlaku setelah DBNIAS disinkron
   (`sync_nias_mdb.py`) — tidak perlu import ulang.
 
-## Cara import event baru (di server)
+## Cara import event baru — lewat website (disarankan)
+
+Login sebagai admin → **Pengaturan → tab Statistik Atlet** (`/settings/statistik`):
+pilih file `.mdb` → **1. Cek File Dulu** (laporan saja) → **2. Import ke Statistik**.
+Di halaman itu juga bisa mengganti nama event yang tampil, atau menghapus event.
+Panduan lengkap untuk admin tertulis di halaman tersebut.
+
+File .mdb (30–100 MB) dikompres gzip otomatis di browser (±5 MB) sebelum diupload,
+karena batas upload server 25 MB. File sementara dihapus setelah diproses.
+
+## Cara import event baru — lewat terminal (di server)
 
 ```bash
 # 1) Upload file .mdb dari laptop (PowerShell)
@@ -33,6 +44,8 @@ php artisan hasil:import ~/HasilLomba/Diving_NamaEvent.mdb             # simpan
 ```
 
 Import ulang file/event yang sama aman: hasil lama event itu diganti.
+Satu event dikenali dari **KDEVENT + tanggal mulai** (KDEVENT saja tidak unik antar tahun:
+Kejurda 2025 dan 2026 sama-sama "Kejurda Selam 1").
 Opsi lain: `--kdevent=KODE` bila MstEvent berisi lebih dari satu event.
 
 ## Catatan instalasi

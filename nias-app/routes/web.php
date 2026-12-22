@@ -6,6 +6,7 @@ use App\Http\Controllers\WelcomeController;
 use App\Http\Controllers\LombaController;
 use App\Http\Controllers\LombaAuthController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\SettingStatistikController;
 use App\Http\Controllers\StatistikAtletController;
 use App\Http\Controllers\UserSettingController;
 use App\Http\Controllers\ForgotPasswordController;
@@ -114,6 +115,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/settings/akun/{user}',                [SettingController::class, 'showAkun'])->name('settings.akun.show');
         Route::delete('/settings/akun/selected',           [SettingController::class, 'destroySelectedAkun'])->name('settings.akun.destroySelected');
         Route::delete('/settings/akun/all',                [SettingController::class, 'destroyAllAkun'])->name('settings.akun.destroyAll');
+
+        // ── Statistik Atlet: upload .mdb hasil lomba, ubah nama / hapus event ──
+        Route::get('/settings/statistik', [SettingStatistikController::class, 'index'])->name('settings.statistik');
+        Route::post('/settings/statistik/upload', [SettingStatistikController::class, 'upload'])->name('settings.statistik.upload');
+        Route::put('/settings/statistik/{event}', [SettingStatistikController::class, 'rename'])->name('settings.statistik.rename');
+        Route::delete('/settings/statistik/{event}', [SettingStatistikController::class, 'destroy'])->name('settings.statistik.destroy');
 
         // ── Lomba settings ───────────────────────────────────────
         Route::get('/settings/lomba/users/{id}/edit', [SettingController::class, 'editLombaKontingen'])->name('settings.lomba.edit');

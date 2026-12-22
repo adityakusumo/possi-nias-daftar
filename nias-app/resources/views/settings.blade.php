@@ -31,6 +31,12 @@
                         <i class="bi bi-people me-2"></i>Manajemen Akun
                     </a>
                 </li>
+                {{-- Halaman terpisah: upload file .mdb hasil lomba untuk Statistik Atlet --}}
+                <li class="nav-item">
+                    <a class="nav-link" href="{{ route('settings.statistik') }}">
+                        <i class="bi bi-bar-chart-line me-2"></i>Statistik Atlet
+                    </a>
+                </li>
             </ul>
 
             <div class="p-4">
