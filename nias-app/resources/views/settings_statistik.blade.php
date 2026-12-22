@@ -17,6 +17,7 @@
             <li class="nav-item"><a class="nav-link" href="{{ route('settings', ['tab' => 'lomba']) }}"><i class="bi bi-trophy me-2"></i>Setting Lomba (User)</a></li>
             <li class="nav-item"><a class="nav-link" href="{{ route('settings', ['tab' => 'akun']) }}"><i class="bi bi-people me-2"></i>Manajemen Akun</a></li>
             <li class="nav-item"><a class="nav-link active fw-bold border-bottom-0" href="{{ route('settings.statistik') }}"><i class="bi bi-bar-chart-line me-2"></i>Statistik Atlet</a></li>
+            <li class="nav-item"><a class="nav-link" href="{{ route('settings.backup') }}"><i class="bi bi-database-check me-2"></i>Backup Database</a></li>
         </ul>
 
         <div class="p-4">

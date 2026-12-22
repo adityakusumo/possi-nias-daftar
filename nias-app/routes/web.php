@@ -117,6 +117,10 @@ Route::middleware('auth')->group(function () {
         Route::delete('/settings/akun/all',                [SettingController::class, 'destroyAllAkun'])->name('settings.akun.destroyAll');
 
         // ── Statistik Atlet: upload .mdb hasil lomba, ubah nama / hapus event ──
+        // Backup otomatis database (pengaturan; backup dikerjakan cron: php artisan db:backup)
+        Route::get('/settings/backup', [\App\Http\Controllers\SettingBackupController::class, 'index'])->name('settings.backup');
+        Route::post('/settings/backup', [\App\Http\Controllers\SettingBackupController::class, 'save'])->name('settings.backup.save');
+        Route::post('/settings/backup/sekarang', [\App\Http\Controllers\SettingBackupController::class, 'runNow'])->name('settings.backup.now');
         Route::get('/settings/statistik', [SettingStatistikController::class, 'index'])->name('settings.statistik');
         Route::post('/settings/statistik/upload', [SettingStatistikController::class, 'upload'])->name('settings.statistik.upload');
         Route::put('/settings/statistik/{event}', [SettingStatistikController::class, 'rename'])->name('settings.statistik.rename');

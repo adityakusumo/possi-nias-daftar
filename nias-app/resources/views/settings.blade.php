@@ -37,6 +37,12 @@
                         <i class="bi bi-bar-chart-line me-2"></i>Statistik Atlet
                     </a>
                 </li>
+                {{-- Halaman terpisah: pengaturan backup otomatis database --}}
+                <li class="nav-item">
+                    <a class="nav-link" href="{{ route('settings.backup') }}">
+                        <i class="bi bi-database-check me-2"></i>Backup Database
+                    </a>
+                </li>
             </ul>
 
             <div class="p-4">
