@@ -294,25 +294,12 @@ class LombaAuthController extends Controller
             ->orderBy('NAMACLUB')
             ->pluck('NAMACLUB'));
 
-        // Indonesian provinces
-        $provinsiList = [
-            'ACEH', 'SUMATERA UTARA', 'SUMATERA BARAT', 'RIAU', 'JAMBI',
-            'SUMATERA SELATAN', 'BENGKULU', 'LAMPUNG', 'KEP. BANGKA BELITUNG',
-            'KEP. RIAU', 'DKI JAKARTA', 'JAWA BARAT', 'JAWA TENGAH',
-            'DI YOGYAKARTA', 'JAWA TIMUR', 'BANTEN', 'BALI',
-            'NUSA TENGGARA BARAT', 'NUSA TENGGARA TIMUR', 'KALIMANTAN BARAT',
-            'KALIMANTAN TENGAH', 'KALIMANTAN SELATAN', 'KALIMANTAN TIMUR',
-            'KALIMANTAN UTARA', 'SULAWESI UTARA', 'SULAWESI TENGAH',
-            'SULAWESI SELATAN', 'SULAWESI TENGGARA', 'GORONTALO',
-            'SULAWESI BARAT', 'MALUKU', 'MALUKU UTARA',
-            'PAPUA', 'PAPUA BARAT', 'PAPUA SELATAN', 'PAPUA TENGAH',
-            'PAPUA PEGUNUNGAN', 'PAPUA BARAT DAYA',
-        ];
-
         $needsPassword = !$lombaUser->isRegistered();
 
-        // Antar Kota: provinsi + kota/kab se-Indonesia untuk dropdown
+        // Provinsi + kota/kab se-Indonesia (38 provinsi, 514 kab/kota) untuk dropdown;
+        // daftar provinsi kompetisi Antar Provinsi memakai sumber yang sama
         $wilayah = \App\Support\Wilayah::kotaPerProvinsi();
+        $provinsiList = array_keys($wilayah);
 
         return view('auth.lomba_register', compact(
             'lombaUser', 'jnsKompetisi', 'listKota', 'clubList', 'provinsiList', 'hasKontingen', 'needsPassword', 'wilayah'

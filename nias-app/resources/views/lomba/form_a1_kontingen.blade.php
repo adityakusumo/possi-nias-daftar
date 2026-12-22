@@ -63,7 +63,7 @@ value="{{ Auth::user()?->namaclub ?? old('nama_kontingen', $kontingen->nama_kont
     $provTerpilih = strtoupper(old('provinsi', $kontingen->provinsi ?? 'JAWA TIMUR'));
     $kotaTerpilih = strtoupper(old('jenis', $kontingen->jenis_wilayah ?? '') . '|' . old('nama_wilayah', $kontingen->nama_wilayah ?? ''));
 @endphp
-{{-- Provinsi + Kota/Kab se-Indonesia (sumber: tabel PilihanPesertaKotaKab).
+{{-- Provinsi + Kota/Kab se-Indonesia (sumber: App\Support\Wilayah — 38 provinsi, 514 kab/kota).
      Daftar kota/kab menyesuaikan provinsi yang dipilih. --}}
 <div class="mb-3">
     <label class="form-label fw-bold">Provinsi <span class="text-danger">*</span></label>

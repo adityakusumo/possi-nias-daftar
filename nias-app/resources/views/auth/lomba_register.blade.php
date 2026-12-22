@@ -115,7 +115,7 @@
                     $provTerpilih = old('provinsi', 'JAWA TIMUR');
                     $kotaTerpilih = old('kota_kab', '');
                 @endphp
-{{-- Provinsi + Kota/Kab se-Indonesia (sumber: tabel PilihanPesertaKotaKab).
+{{-- Provinsi + Kota/Kab se-Indonesia (sumber: App\Support\Wilayah — 38 provinsi, 514 kab/kota).
      Daftar kota/kab menyesuaikan provinsi yang dipilih. --}}
 <div class="mb-3">
     <label class="form-label small fw-bold">Provinsi <span class="text-danger">*</span></label>
