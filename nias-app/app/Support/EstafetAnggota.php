@@ -15,6 +15,10 @@ use App\Models\TimEstafet;
  *  - Anggota HARUS atlet kontingen ini yang juga terdaftar di nomor PERORANGAN
  *    (punya entry A3 Perorangan dengan minimal satu waktu).
  *  - Tim Putra = semua Pa, Tim Putri = semua Pi, Tim Mix = 2 Pa + 2 Pi (inti).
+ *  - Cadangan: tim non-Mix maksimal 1; tim Mix maksimal 2 dan bila keduanya diisi
+ *    harus 1 putra + 1 putri (mengisi 1 saja boleh).
+ *  - KU atlet harus sama dengan KU tim, kecuali tim KU "OPEN" (semua KU boleh).
+ *  - Daftar ini hanya acuan panitia: official masih boleh mengganti pada hari-H.
  *  - Satu atlet tidak boleh dobel dalam satu tim, dan tidak boleh jadi perenang inti
  *    di dua tim pada gaya estafet yang sama.
  */
@@ -22,6 +26,20 @@ class EstafetAnggota
 {
     public const JUMLAH_INTI = 4;
     public const JUMLAH_SLOT = 6;
+
+    /** Jumlah slot yang dipakai nomor ini: 4 inti + 1 cadangan (non-Mix) atau + 2 cadangan (Mix). */
+    public static function jumlahSlot(array $nomor): int
+    {
+        return $nomor['mix'] ? self::JUMLAH_SLOT : self::JUMLAH_INTI + 1;
+    }
+
+    /** KU atlet cocok dengan KU tim? Tim KU "OPEN" menerima semua KU. */
+    public static function kuCocok(array $nomor, ?string $kuAtlet): bool
+    {
+        $kuTim = strtoupper(trim((string) $nomor['ku']));
+
+        return $kuTim === 'OPEN' || $kuTim === strtoupper(trim((string) $kuAtlet));
+    }
 
     /** Label slot: 1–4 "Perenang n", 5–6 "Cadangan n". */
     public static function labelSlot(int $i): string
@@ -102,14 +120,11 @@ class EstafetAnggota
         return $hasil;
     }
 
-    /** Atlet layak yang gendernya cocok untuk nomor ini (Mix = semua). */
+    /** Atlet layak yang gender & KU-nya cocok untuk nomor ini (Mix = semua gender, OPEN = semua KU). */
     public static function pilihanUntuk(array $nomor, array $layak): array
     {
-        if ($nomor['mix']) {
-            return $layak;
-        }
-
-        return array_filter($layak, fn ($a) => $a['gender'] === $nomor['gender']);
+        return array_filter($layak, fn ($a) => ($nomor['mix'] || $a['gender'] === $nomor['gender'])
+            && self::kuCocok($nomor, $a['ku']));
     }
 
     /**
@@ -121,9 +136,15 @@ class EstafetAnggota
         $salah = [];
         $dipakai = [];
         $pa = $pi = 0;
+        $genderCadangan = [];
+        $maks = self::jumlahSlot($nomor);
 
         for ($i = 1; $i <= self::JUMLAH_SLOT; $i++) {
             $id = $ids[$i] ?? null;
+            if ($id && $i > $maks) {
+                $salah[] = 'Tim non-Mix hanya boleh 1 cadangan.';
+                continue;
+            }
             if (!$id) {
                 if ($i <= self::JUMLAH_INTI) {
                     $salah[] = self::labelSlot($i) . ' belum diisi.';
@@ -145,9 +166,18 @@ class EstafetAnggota
             if (!$nomor['mix'] && $a['gender'] !== $nomor['gender']) {
                 $salah[] = self::labelSlot($i) . " ({$a['nama']}) gendernya {$a['gender']}, tim ini {$nomor['gender']}.";
             }
+            if (!self::kuCocok($nomor, $a['ku'])) {
+                $salah[] = self::labelSlot($i) . " ({$a['nama']}) KU {$a['ku']}, tim ini KU {$nomor['ku']}.";
+            }
             if ($i <= self::JUMLAH_INTI) {
                 $a['gender'] === 'Pa' ? $pa++ : $pi++;
+            } else {
+                $genderCadangan[] = $a['gender'];
             }
+        }
+
+        if ($nomor['mix'] && count($genderCadangan) === 2 && $genderCadangan[0] === $genderCadangan[1]) {
+            $salah[] = 'Dua cadangan tim Mix harus 1 putra + 1 putri.';
         }
 
         if ($nomor['mix'] && $pa + $pi === self::JUMLAH_INTI && ($pa !== 2 || $pi !== 2)) {

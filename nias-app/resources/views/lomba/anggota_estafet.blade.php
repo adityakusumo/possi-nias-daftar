@@ -27,12 +27,21 @@
     @endif
 </div>
 
+{{-- Catatan penting: susunan tim boleh berubah pada hari-H --}}
+<div class="alert alert-warning small">
+    <i class="bi bi-megaphone-fill me-1"></i>
+    <b>Catatan:</b> susunan anggota tim estafet di halaman ini <b>hanya sebagai acuan panitia</b>.
+    Setiap official masih boleh <b>mengganti anggota tim pada hari-H</b> pelaksanaan lomba.
+</div>
+
 <div class="alert alert-info small">
     <i class="bi bi-info-circle me-1"></i>
-    Isi <b>4 perenang</b> (wajib) dan <b>2 cadangan</b> (boleh kosong) untuk setiap tim di setiap nomor estafet.
+    Isi <b>4 perenang</b> (wajib) dan cadangan (boleh kosong) untuk setiap tim di setiap nomor estafet.
     <ul class="mb-0 mt-1">
         <li>Yang bisa dipilih hanya atlet kontingen Anda yang <b>sudah terdaftar di nomor perorangan</b> (tab A3 Perorangan).</li>
         <li>Tim Putra hanya atlet putra, tim Putri hanya atlet putri, tim <b>Mix = 2 putra + 2 putri</b>.</li>
+        <li>Cadangan: tim Putra/Putri <b>maksimal 1</b>; tim Mix <b>maksimal 2</b> dan bila diisi keduanya harus <b>1 putra + 1 putri</b> (mengisi 1 saja boleh).</li>
+        <li>KU atlet harus <b>sama dengan KU tim</b>, kecuali tim KU <b>OPEN</b> (semua KU boleh).</li>
         <li>Satu atlet tidak boleh menjadi perenang di dua tim pada nomor estafet yang sama.</li>
         <li>Data anggota ikut terkirim ke panitia (file terpisah) saat <b>Proses Form A3</b>.</li>
     </ul>
@@ -86,7 +95,7 @@
             @csrf
             <input type="hidden" name="key" value="{{ $n['key'] }}">
             <div class="row g-2">
-            @for($i = 1; $i <= EstafetAnggota::JUMLAH_SLOT; $i++)
+            @for($i = 1; $i <= EstafetAnggota::jumlahSlot($n); $i++)
                 @php
                     $terpilih = $isiUlang ? old("anggota.$i") : $n['ids'][$i];
                     $diluar = $terpilih && !isset($pilihan[$terpilih]);   // sudah tersimpan tapi tidak memenuhi syarat lagi
