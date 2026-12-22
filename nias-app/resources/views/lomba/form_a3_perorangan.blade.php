@@ -88,6 +88,10 @@
 <input type="text" id="timeHS" class="form-control form-control-lg text-center time-digit" maxlength="2" placeholder="HS" style="width:80px;font-size:1.5rem">
 </div>
 </div>
+<div class="form-check mt-2 d-flex justify-content-center">
+<input class="form-check-input me-2" type="checkbox" id="chkTanpaWaktu">
+<label class="form-check-label" for="chkTanpaWaktu">Tanpa waktu / belum punya catatan waktu (<b>99:99.99</b>)</label>
+</div>
 </div>
 <div class="col-md-2 text-end">
 <button type="submit" class="btn btn-primary btn-lg px-4 shadow" id="btnSimpan">
@@ -277,6 +281,8 @@ $(document).ready(function() {
             $('#timeMM').val('');
             $('#timeSS').val('');
             $('#timeHS').val('');
+            $('#chkTanpaWaktu').prop('checked', false);
+            $('#timeMM, #timeSS, #timeHS').prop('readonly', false);
             $('#timeEntryArea').removeClass('d-none');
             $('#timeMM').focus();
         } else {
@@ -291,6 +297,36 @@ $(document).ready(function() {
     }
 
     // Hook form submit: copy time values to hidden fields
+    // Centang "Tanpa waktu" -> waktu diisi 99:99.99 dan kolom dikunci
+    $('#chkTanpaWaktu').on('change', function() {
+        if (this.checked) {
+            $('#timeMM, #timeSS, #timeHS').val('99').prop('readonly', true);
+        } else {
+            $('#timeMM, #timeSS, #timeHS').val('').prop('readonly', false);
+            $('#timeMM').focus();
+        }
+    });
+
+    // Cek waktu sebelum simpan: kolom kosong = 0; waktu <= 1 detik minta konfirmasi
+    function cekWaktu() {
+        var mm = $('#timeMM').val(), ss = $('#timeSS').val(), hs = $('#timeHS').val();
+        if (mm === '' && ss === '' && hs === '') {
+            alert('Isi waktu terlebih dahulu (atau centang "Tanpa waktu").');
+            return false;
+        }
+        mm = mm === '' ? '00' : mm.padStart(2, '0');
+        ss = ss === '' ? '00' : ss.padStart(2, '0');
+        hs = hs === '' ? '00' : hs.padStart(2, '0');
+        $('#timeMM').val(mm); $('#timeSS').val(ss); $('#timeHS').val(hs);
+        var total = parseInt(mm, 10) * 60 + parseInt(ss, 10) + parseInt(hs, 10) / 100;
+        if (total <= 1) {
+            return confirm('Waktu yang dientri ' + mm + ':' + ss + '.' + hs + ' (1 detik atau kurang).\n\n'
+                + 'Pastikan data yang dientri sudah benar, karena hampir tidak mungkin waktu atlet / tim 1 detik atau kurang.\n\n'
+                + 'Tetap simpan?');
+        }
+        return true;
+    }
+
     // hanya form entri waktu (bukan tombol Hapus / form lain di halaman)
     $('#formEntriA3').on('submit', function() {
         var prefix = $('#gayaPrefix').val();
@@ -299,6 +335,7 @@ $(document).ready(function() {
             alert('Pilih gaya terlebih dahulu.');
             return false;
         }
+        if (!cekWaktu()) return false;
         $(this).append('<input type="hidden" name="' + prefix + dist + 'MM" value="' + $('#timeMM').val() + '">');
         $(this).append('<input type="hidden" name="' + prefix + dist + 'SS" value="' + $('#timeSS').val() + '">');
         $(this).append('<input type="hidden" name="' + prefix + dist + 'HS" value="' + $('#timeHS').val() + '">');

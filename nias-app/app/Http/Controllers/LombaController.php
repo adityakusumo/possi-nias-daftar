@@ -503,6 +503,12 @@ class LombaController extends Controller
                 $mm = $request->input($mmField, '');
                 $ss = $request->input($ssField, '');
                 $hs = $request->input($hsField, '');
+                // Salah satu MM/SS/HS diisi -> kolom yang kosong dianggap 0
+                if ($mm !== '' || $ss !== '' || $hs !== '') {
+                    $mm = $mm !== '' ? $mm : '0';
+                    $ss = $ss !== '' ? $ss : '0';
+                    $hs = $hs !== '' ? $hs : '0';
+                }
                 // Pad to 2 digits
                 $data[$mmField] = $mm !== '' ? str_pad($mm, 2, '0', STR_PAD_LEFT) : '';
                 $data[$ssField] = $ss !== '' ? str_pad($ss, 2, '0', STR_PAD_LEFT) : '';
@@ -623,6 +629,12 @@ class LombaController extends Controller
                 $mm = $request->input($mmField, '');
                 $ss = $request->input($ssField, '');
                 $hs = $request->input($hsField, '');
+                // Salah satu MM/SS/HS diisi -> kolom yang kosong dianggap 0
+                if ($mm !== '' || $ss !== '' || $hs !== '') {
+                    $mm = $mm !== '' ? $mm : '0';
+                    $ss = $ss !== '' ? $ss : '0';
+                    $hs = $hs !== '' ? $hs : '0';
+                }
                 $data[$mmField] = $mm !== '' ? str_pad($mm, 2, '0', STR_PAD_LEFT) : '';
                 $data[$ssField] = $ss !== '' ? str_pad($ss, 2, '0', STR_PAD_LEFT) : '';
                 $data[$hsField] = $hs !== '' ? str_pad($hs, 2, '0', STR_PAD_LEFT) : '';
