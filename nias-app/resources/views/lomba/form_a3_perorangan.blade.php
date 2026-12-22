@@ -4,14 +4,7 @@
 @section('content')
 <div class="card page-card">
 <div class="card-header bg-white p-0 border-bottom-0">
-<ul class="nav nav-tabs nav-fill" id="lombaTab" role="tablist">
-<li class="nav-item"><a class="nav-link py-3 border-0 text-muted" href="{{ route('lomba.form_a1') }}"><i class="bi bi-check-circle-fill text-success me-1"></i> Data Kontingen</a></li>
-<li class="nav-item"><a class="nav-link py-3 border-0 text-muted" href="{{ route('lomba.form_a1_namaatlet') }}"><i class="bi bi-check-circle-fill text-success me-1"></i> Data Atlet</a></li>
-<li class="nav-item"><a class="nav-link active fw-bold py-3 border-top-0 border-start-0 border-end-0" href="{{ route('lomba.form_a3_perorangan') }}"><i class="bi bi-3-circle-fill me-1"></i> A3 Perorangan</a></li>
-<li class="nav-item"><a class="nav-link py-3 border-0" href="{{ route('lomba.form_a3_estafet') }}"><i class="bi bi-4-circle me-1"></i> A3 Estafet</a></li>
-<li class="nav-item"><a class="nav-link py-3 border-0" href="{{ route('lomba.proses') }}"><i class="bi bi-5-circle me-1"></i> Proses</a></li>
-<li class="nav-item"><a class="nav-link py-3 border-0" href="{{ route('lomba.biaya') }}"><i class="bi bi-6-circle me-1"></i> Biaya</a></li>
-</ul>
+@include('lomba._tabs', ['aktif' => 'perorangan'])
 </div>
 
 <div class="card-body p-4">

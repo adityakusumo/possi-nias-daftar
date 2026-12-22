@@ -311,8 +311,11 @@ class LombaAuthController extends Controller
 
         $needsPassword = !$lombaUser->isRegistered();
 
+        // Antar Kota: provinsi + kota/kab se-Indonesia untuk dropdown
+        $wilayah = \App\Support\Wilayah::kotaPerProvinsi();
+
         return view('auth.lomba_register', compact(
-            'lombaUser', 'jnsKompetisi', 'listKota', 'clubList', 'provinsiList', 'hasKontingen', 'needsPassword'
+            'lombaUser', 'jnsKompetisi', 'listKota', 'clubList', 'provinsiList', 'hasKontingen', 'needsPassword', 'wilayah'
         ));
     }
 
@@ -335,10 +338,10 @@ class LombaAuthController extends Controller
         $kontingenRules = [];
         if (!$hasKontingen) {
             if ($jnsKompetisi === 'K') {
-                // Antar kota: fillable text with datalist + province
+                // Antar kota: dropdown provinsi + kota/kab (nilai kota = "JENIS|NAMA")
                 $kontingenRules = [
                     'kota_kab'      => 'required|string|max:100',
-                    'provinsi'      => 'nullable|string|max:50',
+                    'provinsi'      => 'required|string|max:50',
                 ];
             } else {
                 $kontingenRules = [
@@ -363,6 +366,14 @@ class LombaAuthController extends Controller
             'password.confirmed'      => 'Konfirmasi password tidak cocok.',
             'nama_kontingen.required' => 'Nama kontingen wajib diisi.',
         ]);
+
+        // Antar kota: kota/kab harus dari daftar resmi dan cocok dengan provinsinya
+        if (!$hasKontingen && $jnsKompetisi === 'K') {
+            [$jns, $kt] = array_pad(explode('|', strtoupper(trim($validated['kota_kab'])), 2), 2, '');
+            if (!\App\Support\Wilayah::valid($validated['provinsi'], $jns, $kt)) {
+                return back()->withInput()->with('error', 'Pilih kota/kabupaten dari daftar, sesuai provinsinya.');
+            }
+        }
 
         // Update lomba user (name, phone; password only when set/required)
         $userData = [

@@ -5,43 +5,7 @@
 <div class="card page-card">
 {{-- Header dengan Navigasi Tab --}}
 <div class="card-header bg-white p-0 border-bottom-0">
-<ul class="nav nav-tabs nav-fill" id="lombaTab" role="tablist">
-<li class="nav-item">
-<a class="nav-link active fw-bold py-3 border-top-0 border-start-0 border-end-0" href="{{ route('lomba.form_a1') }}">
-<i class="bi bi-1-circle-fill me-1"></i> Data Kontingen
-</a>
-</li>
-<li class="nav-item">
-<a class="nav-link {{ !$isKontingenSaved ? 'disabled text-muted' : '' }} py-3 border-0"
-href="{{ $isKontingenSaved ? route('lomba.form_a1_namaatlet') : '#' }}">
-<i class="bi bi-2-circle me-1"></i> Data Atlet
-</a>
-</li>
-<li class="nav-item">
-<a class="nav-link {{ !$isKontingenSaved ? 'disabled text-muted' : '' }} py-3 border-0"
-href="{{ $isKontingenSaved ? route('lomba.form_a3_perorangan') : '#' }}">
-<i class="bi bi-3-circle me-1"></i> A3 Perorangan
-</a>
-</li>
-<li class="nav-item">
-<a class="nav-link {{ !$isKontingenSaved ? 'disabled text-muted' : '' }} py-3 border-0"
-href="{{ $isKontingenSaved ? route('lomba.form_a3_estafet') : '#' }}">
-<i class="bi bi-4-circle me-1"></i> A3 Estafet
-</a>
-</li>
-<li class="nav-item">
-<a class="nav-link {{ !$isKontingenSaved ? 'disabled text-muted' : '' }} py-3 border-0"
-href="{{ $isKontingenSaved ? route('lomba.proses') : '#' }}">
-<i class="bi bi-5-circle me-1"></i> Proses
-</a>
-</li>
-<li class="nav-item">
-<a class="nav-link {{ !$isKontingenSaved ? 'disabled text-muted' : '' }} py-3 border-0"
-href="{{ $isKontingenSaved ? route('lomba.biaya') : '#' }}">
-<i class="bi bi-6-circle me-1"></i> Biaya
-</a>
-</li>
-</ul>
+@include('lomba._tabs', ['aktif' => 'kontingen', 'terkunci' => !$isKontingenSaved])
 </div>
 
 <div class="card-body p-4">
@@ -94,10 +58,52 @@ value="{{ Auth::user()?->namaclub ?? old('nama_kontingen', $kontingen->nama_kont
 </div>
 
 <div id="detail_lokasi">
+@if($jns === 'K')
+@php
+    $provTerpilih = strtoupper(old('provinsi', $kontingen->provinsi ?? 'JAWA TIMUR'));
+    $kotaTerpilih = strtoupper(old('jenis', $kontingen->jenis_wilayah ?? '') . '|' . old('nama_wilayah', $kontingen->nama_wilayah ?? ''));
+@endphp
+{{-- Provinsi + Kota/Kab se-Indonesia (sumber: tabel PilihanPesertaKotaKab).
+     Daftar kota/kab menyesuaikan provinsi yang dipilih. --}}
+<div class="mb-3">
+    <label class="form-label fw-bold">Provinsi <span class="text-danger">*</span></label>
+    <select name="provinsi" id="pilihProvinsi" class="form-select" required>
+        @foreach(array_keys($wilayah) as $prov)
+            <option value="{{ $prov }}" {{ $provTerpilih === $prov ? 'selected' : '' }}>{{ $prov }}</option>
+        @endforeach
+    </select>
+</div>
+<div class="mb-3">
+    <label class="form-label fw-bold">Kota / Kabupaten <span class="text-danger">*</span></label>
+    <select name="kota_pilih" id="pilihKota" class="form-select" required>
+        <option value="">— Pilih Kota / Kabupaten —</option>
+        @foreach($wilayah as $prov => $kotas)
+            <optgroup label="{{ $prov }}" data-prov="{{ $prov }}">
+            @foreach($kotas as $k)
+                <option value="{{ $k['value'] }}" data-jenis="{{ $k['jenis'] }}" data-nama="{{ $k['nama'] }}"
+                    {{ ($provTerpilih === $prov && $kotaTerpilih === $k['value']) ? 'selected' : '' }}>{{ $k['label'] }}</option>
+            @endforeach
+            </optgroup>
+        @endforeach
+    </select>
+    <div class="small text-muted mt-1"><i class="bi bi-info-circle me-1"></i>Pilih provinsi dulu; daftar kota/kabupaten menyesuaikan.</div>
+</div>
+<input type="hidden" name="jenis" id="input_jenis_wilayah" value="{{ old('jenis', $kontingen->jenis_wilayah ?? '') }}">
+<input type="hidden" name="nama_wilayah" id="input_nama_wilayah" value="{{ old('nama_wilayah', $kontingen->nama_wilayah ?? '') }}">
+@elseif($jns === 'P')
+@php $provTerpilih = strtoupper(old('provinsi', $kontingen->provinsi ?? 'JAWA TIMUR')); @endphp
+<div class="mb-3">
+<label class="form-label fw-bold">Provinsi <span class="text-danger">*</span></label>
+<select name="provinsi" class="form-select" required>
+@foreach(array_keys($wilayah) as $prov)
+<option value="{{ $prov }}" {{ $provTerpilih === $prov ? 'selected' : '' }}>{{ $prov }}</option>
+@endforeach
+</select>
+</div>
+@else
 <div class="mb-3">
 <label class="form-label fw-bold">Pilih Kabupaten / Kota</label>
-<select id="select_kota_master" class="form-select shadow-sm"
-        {{ $jns === 'C' ? 'disabled' : '' }}>
+<select id="select_kota_master" class="form-select shadow-sm" disabled>
 <option value="">-- Pilih Wilayah --</option>
 @foreach($listKota as $kota)
 <option value="{{ $kota->ID }}"
@@ -116,6 +122,7 @@ data-nama="{{ $kota->NAMAKOTA }}"
 <label class="form-label">Provinsi</label>
 <input type="text" name="provinsi" class="form-control bg-light" value="JAWA TIMUR" readonly>
 </div>
+@endif
 </div>
 </div>
 </div>
@@ -140,13 +147,31 @@ data-nama="{{ $kota->NAMAKOTA }}"
 
 @push('scripts')
 <script>
-$(document).ready(function() {
-    function toggleWilayah() {
-        let val = $('input[name="jnsKompetisi"]:checked').val();
-        $('#detail_lokasi').toggle(val !== 'P');
+// Tampilkan hanya kota/kab dari provinsi terpilih (daftar asli disimpan sekali)
+(function () {
+    var prov = document.getElementById('pilihProvinsi'), kota = document.getElementById('pilihKota');
+    if (!prov || !kota) return;
+    var asli = Array.prototype.slice.call(kota.querySelectorAll('optgroup')).map(function (g) { return g.cloneNode(true); });
+    function saring(reset) {
+        var nilai = reset ? '' : kota.value;
+        kota.querySelectorAll('optgroup').forEach(function (g) { g.remove(); });
+        asli.forEach(function (g) { if (g.dataset.prov === prov.value) kota.appendChild(g.cloneNode(true)); });
+        kota.value = nilai;
+        if (kota.value !== nilai) kota.value = '';
+        kota.dispatchEvent(new Event('change'));
     }
-    toggleWilayah();
-    $('input[name="jnsKompetisi"]').on('change', toggleWilayah);
+    prov.addEventListener('change', function () { saring(true); });
+    saring(false);
+})();
+</script>
+<script>
+$(document).ready(function() {
+    // Antar Kota: kota/kab terpilih → isi field tersembunyi jenis + nama wilayah
+    $('#pilihKota').on('change', function() {
+        let opt = $(this).find(':selected');
+        $('#input_jenis_wilayah').val(opt.data('jenis') || '');
+        $('#input_nama_wilayah').val(opt.data('nama') || '');
+    });
 
     $('#select_kota_master').on('change', function() {
         let selected = $(this).find(':selected');

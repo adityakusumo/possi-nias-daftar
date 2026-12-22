@@ -109,28 +109,38 @@
             <div class="bg-light p-3 rounded mb-3">
                 <h6 class="fw-bold mb-3"><i class="bi bi-people me-1"></i>Data Kontingen</h6>
 
-                {{-- Kota/Kab (jika kompetisi = K) - Nama Kontingen otomatis --}}
+                {{-- Kota/Kab (jika kompetisi = K) - Nama Kontingen otomatis dari kota/kab --}}
                 @if($jnsKompetisi === 'K')
-                <div class="mb-3">
-                    <label class="form-label small fw-bold">Kota / Kabupaten <span class="text-danger">*</span></label>
-                    <input type="text" name="kota_kab" class="form-control"
-                           list="kotaList" placeholder="Ketik atau pilih Kota/Kab..."
-                           value="{{ old('kota_kab') }}" required autocomplete="off">
-                    <datalist id="kotaList">
-                        @foreach($listKota as $kota)
-                            <option value="{{ $kota->label }}">
-                        @endforeach
-                    </datalist>
-                    <div class="small text-muted mt-1">
-                        <i class="bi bi-info-circle me-1"></i>
-                        Nama kontingen akan diisi otomatis. Jika kota tidak ada dalam daftar, ketik manual (contoh: KOTA MALANG atau KAB KEDIRI).
-                    </div>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label small fw-bold">Provinsi</label>
-                    <input type="text" name="provinsi" class="form-control"
-                           value="{{ old('provinsi', 'JAWA TIMUR') }}" placeholder="Provinsi">
-                </div>
+                @php
+                    $provTerpilih = old('provinsi', 'JAWA TIMUR');
+                    $kotaTerpilih = old('kota_kab', '');
+                @endphp
+{{-- Provinsi + Kota/Kab se-Indonesia (sumber: tabel PilihanPesertaKotaKab).
+     Daftar kota/kab menyesuaikan provinsi yang dipilih. --}}
+<div class="mb-3">
+    <label class="form-label small fw-bold">Provinsi <span class="text-danger">*</span></label>
+    <select name="provinsi" id="pilihProvinsi" class="form-select" required>
+        @foreach(array_keys($wilayah) as $prov)
+            <option value="{{ $prov }}" {{ $provTerpilih === $prov ? 'selected' : '' }}>{{ $prov }}</option>
+        @endforeach
+    </select>
+</div>
+<div class="mb-3">
+    <label class="form-label small fw-bold">Kota / Kabupaten <span class="text-danger">*</span></label>
+    <select name="kota_kab" id="pilihKota" class="form-select" required>
+        <option value="">— Pilih Kota / Kabupaten —</option>
+        @foreach($wilayah as $prov => $kotas)
+            <optgroup label="{{ $prov }}" data-prov="{{ $prov }}">
+            @foreach($kotas as $k)
+                <option value="{{ $k['value'] }}" data-jenis="{{ $k['jenis'] }}" data-nama="{{ $k['nama'] }}"
+                    {{ ($provTerpilih === $prov && $kotaTerpilih === $k['value']) ? 'selected' : '' }}>{{ $k['label'] }}</option>
+            @endforeach
+            </optgroup>
+        @endforeach
+    </select>
+    <div class="small text-muted mt-1"><i class="bi bi-info-circle me-1"></i>Pilih provinsi dulu; daftar kota/kabupaten menyesuaikan.</div>
+</div>
+                <div class="small text-muted mb-3"><i class="bi bi-people me-1"></i>Nama kontingen otomatis mengikuti kota/kabupaten (contoh: KAB. SIDOARJO).</div>
                 @elseif($jnsKompetisi === 'P')
                 <div class="mb-3">
                     <label class="form-label small fw-bold">Nama Kontingen <span class="text-danger">*</span></label>
@@ -193,6 +203,24 @@
         </div>
     </div>
 
+    <script>
+// Tampilkan hanya kota/kab dari provinsi terpilih (daftar asli disimpan sekali)
+(function () {
+    var prov = document.getElementById('pilihProvinsi'), kota = document.getElementById('pilihKota');
+    if (!prov || !kota) return;
+    var asli = Array.prototype.slice.call(kota.querySelectorAll('optgroup')).map(function (g) { return g.cloneNode(true); });
+    function saring(reset) {
+        var nilai = reset ? '' : kota.value;
+        kota.querySelectorAll('optgroup').forEach(function (g) { g.remove(); });
+        asli.forEach(function (g) { if (g.dataset.prov === prov.value) kota.appendChild(g.cloneNode(true)); });
+        kota.value = nilai;
+        if (kota.value !== nilai) kota.value = '';
+        kota.dispatchEvent(new Event('change'));
+    }
+    prov.addEventListener('change', function () { saring(true); });
+    saring(false);
+})();
+</script>
     <script>
         document.querySelector('form')?.addEventListener('submit', function() {
             document.getElementById('btnSubmit').disabled = true;

@@ -82,6 +82,11 @@ Route::middleware(['lomba.open', 'lomba'])->group(function () {
     Route::post('/lomba/form-a3-estafet', [LombaController::class, 'saveA3Estafet'])->name('lomba.save_a3_estafet');
 
     // Proses Form A3
+    // Anggota tim estafet (4 perenang + 2 cadangan per tim per nomor)
+    Route::get('/lomba/anggota-estafet', [LombaController::class, 'anggotaEstafet'])->name('lomba.anggota_estafet');
+    Route::post('/lomba/anggota-estafet', [LombaController::class, 'saveAnggotaEstafet'])->name('lomba.anggota_estafet.save');
+    Route::delete('/lomba/anggota-estafet/{id}', [LombaController::class, 'deleteAnggotaEstafet'])->name('lomba.anggota_estafet.delete');
+
     Route::get('/lomba/proses', [LombaController::class, 'prosesFormA3'])->name('lomba.proses');
     Route::post('/lomba/proses', [LombaController::class, 'runProsesFormA3'])->name('lomba.run_proses');
 

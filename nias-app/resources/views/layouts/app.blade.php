@@ -97,6 +97,7 @@
 
         .section-card .card-header {
             background: #fff;
+            color: #212529;   /* judul kartu di dalam .page-card tidak ikut putih */
             border-bottom: 1px solid #e3eaf7;
             border-radius: 10px 10px 0 0 !important;
         }

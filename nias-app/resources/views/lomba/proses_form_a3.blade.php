@@ -4,14 +4,7 @@
 @section('content')
 <div class="card page-card">
 <div class="card-header bg-white p-0 border-bottom-0">
-<ul class="nav nav-tabs nav-fill" id="lombaTab" role="tablist">
-<li class="nav-item"><a class="nav-link py-3 border-0 text-muted" href="{{ route('lomba.form_a1') }}"><i class="bi bi-check-circle-fill text-success me-1"></i> Data Kontingen</a></li>
-<li class="nav-item"><a class="nav-link py-3 border-0 text-muted" href="{{ route('lomba.form_a1_namaatlet') }}"><i class="bi bi-check-circle-fill text-success me-1"></i> Data Atlet</a></li>
-<li class="nav-item"><a class="nav-link py-3 border-0 text-muted" href="{{ route('lomba.form_a3_perorangan') }}"><i class="bi bi-check-circle-fill text-success me-1"></i> A3 Perorangan</a></li>
-<li class="nav-item"><a class="nav-link py-3 border-0 text-muted" href="{{ route('lomba.form_a3_estafet') }}"><i class="bi bi-check-circle-fill text-success me-1"></i> A3 Estafet</a></li>
-<li class="nav-item"><a class="nav-link active fw-bold py-3 border-top-0 border-start-0 border-end-0" href="{{ route('lomba.proses') }}"><i class="bi bi-5-circle-fill me-1"></i> Proses</a></li>
-<li class="nav-item"><a class="nav-link py-3 border-0" href="{{ route('lomba.biaya') }}"><i class="bi bi-6-circle me-1"></i> Biaya</a></li>
-</ul>
+@include('lomba._tabs', ['aktif' => 'proses'])
 </div>
 
 <div class="card-body p-4">
@@ -139,12 +132,47 @@
 </div>
 @endif
 
-@if($a3Count > 0 && $atletCount > 0)
+{{-- Anggota tim estafet: ikut dikirim sebagai file terpisah --}}
+@if(count($anggotaEstafet) > 0)
+<div class="card section-card mb-3 {{ $masalahEstafet ? 'border-danger' : '' }}">
+<div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+<span class="fw-bold"><i class="bi bi-people-fill me-1"></i>Anggota Tim Estafet <span class="text-muted fw-normal small">(dikirim sebagai file terpisah)</span></span>
+<a href="{{ route('lomba.anggota_estafet') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil me-1"></i>Ubah</a>
+</div>
+<div class="card-body p-0">
+<table class="table table-sm table-bordered mb-0 small">
+<thead class="table-light"><tr><th>Tim</th><th>Gaya</th><th>Perenang 1–4</th><th>Cadangan</th><th>Status</th></tr></thead>
+<tbody>
+@foreach($anggotaEstafet as $n)
+<tr>
+<td class="fw-semibold">{{ $n['tim'] }}</td>
+<td>{{ $n['gaya'] }}</td>
+<td>{{ collect($n['anggota'])->take(4)->filter()->pluck('nama')->implode(', ') ?: '—' }}</td>
+<td>{{ collect($n['anggota'])->slice(4)->filter()->pluck('nama')->implode(', ') ?: '—' }}</td>
+<td>@if($n['salah'])<span class="text-danger">{{ implode(' ', $n['salah']) }}</span>@else<span class="badge bg-success">Lengkap</span>@endif</td>
+</tr>
+@endforeach
+</tbody>
+</table>
+</div>
+</div>
+@endif
+
+@if($masalahEstafet)
+<div class="alert alert-danger">
+<i class="bi bi-x-circle me-2"></i>
+Form A3 belum bisa diproses: anggota tim estafet belum lengkap atau belum benar.
+Perbaiki di tab <a href="{{ route('lomba.anggota_estafet') }}" class="alert-link">Anggota Estafet</a>.
+</div>
+<div class="d-flex justify-content-between">
+<a href="{{ route('lomba.anggota_estafet') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Kembali</a>
+</div>
+@elseif($a3Count > 0 && $atletCount > 0)
 <form method="POST" action="{{ route('lomba.run_proses') }}" onsubmit="return confirm('KIRIM FORM A3 ke panitia?');">
 @csrf
 
 <div class="d-flex justify-content-between">
-<a href="{{ route('lomba.form_a3_estafet') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Kembali</a>
+<a href="{{ route('lomba.anggota_estafet') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Kembali</a>
 <button type="submit" class="btn btn-success px-5 shadow">
 <i class="bi bi-play-fill me-1"></i>Proses Form A3
 </button>
@@ -156,7 +184,7 @@
 Data belum lengkap. Pastikan sudah mengisi atlet ({{ $atletCount }}) dan entry A3 ({{ $a3Count }}).
 </div>
 <div class="d-flex justify-content-between">
-<a href="{{ route('lomba.form_a3_estafet') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Kembali</a>
+<a href="{{ route('lomba.anggota_estafet') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Kembali</a>
 </div>
 @endif
 
@@ -176,7 +204,7 @@ Data Event belum diisi. Hubungi panitia untuk mengisi data event.
 
 <hr class="my-4">
 <div class="d-flex justify-content-between">
-<a href="{{ route('lomba.form_a3_estafet') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Kembali ke A3 Estafet</a>
+<a href="{{ route('lomba.anggota_estafet') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Kembali ke Anggota Estafet</a>
 <a href="{{ route('lomba.biaya') }}" class="btn btn-primary px-4 shadow">Lanjut ke Hitung Biaya <i class="bi bi-arrow-right ms-1"></i></a>
 </div>
 </div>

@@ -17,6 +17,9 @@ class FormA3Mail extends Mailable
         public string $namaKontingen,
         public string $excelPath,
         public string $excelFilename,
+        // Lampiran lain dalam email yang sama, mis. file anggota tim estafet:
+        // [['path' => '/.../file.xlsx', 'nama' => 'file.xlsx'], ...]
+        public array $lampiranTambahan = [],
     ) {}
 
     public function envelope(): Envelope
@@ -31,17 +34,20 @@ class FormA3Mail extends Mailable
         return new Content(
             htmlString: '<p>Yth. Panitia POSSI Jawa Timur,</p>
 <p>Berikut terlampir data FORM A3 lomba finswimming dari kontingen <strong>' . e($this->namaKontingen) . '</strong>.</p>
-<p>File Excel ini siap untuk diolah lebih lanjut.</p>
-<p>Terima kasih.</p>',
+<p>File Excel ini siap untuk diolah lebih lanjut.</p>'
+                . ($this->lampiranTambahan ? '<p>Terlampir juga file <strong>anggota tim estafet</strong> (file terpisah).</p>' : '')
+                . '<p>Terima kasih.</p>',
         );
     }
 
     public function attachments(): array
     {
-        return [
-            Attachment::fromPath($this->excelPath)
-                      ->as($this->excelFilename)
-                      ->withMime('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
-        ];
+        $mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        $hasil = [Attachment::fromPath($this->excelPath)->as($this->excelFilename)->withMime($mime)];
+        foreach ($this->lampiranTambahan as $l) {
+            $hasil[] = Attachment::fromPath($l['path'])->as($l['nama'])->withMime($mime);
+        }
+
+        return $hasil;
     }
 }

@@ -122,13 +122,13 @@ class LombaController extends Controller
     // [kolom prefix di tabel A3, jarak yg tersimpan di A3, template GAYA]
     // Kolom estafet menyimpan jarak TOTAL (ESTMON200 = 4 x 50 m), jadi
     // nama gaya estafet memakai jarak per-leg (jarak / 4).
-    private const PERORANGAN_STYLES = [
+    public const PERORANGAN_STYLES = [
         ['MON', [50, 100, 200, 400, 800, 1500], '%d m Surface'],
         ['SUB', [50, 100, 200, 400], '%d m Bifin'],
         ['APN', [50], '%d m Apnea'],
         ['IMM', [100, 400, 800], '%d m Immersion'],
     ];
-    private const ESTAFET_STYLES = [
+    public const ESTAFET_STYLES = [
         ['ESTMON',  [200, 400, 800], '4 x %d m Estafet Surface'],
         ['ESTSUB',  [200, 400],      '4 x %d m Estafet Bifin'],
         ['ESTMONM', [200, 400],      '4 x %d m Estafet Surface Mix'],
@@ -222,7 +222,10 @@ class LombaController extends Controller
                 return strtoupper(trim($r->JENIS)) . '|' . strtoupper(trim($r->NAMAKOTA));
             });
 
-        return view('lomba.form_a1_kontingen', compact('kontingen', 'listKota', 'isKontingenSaved', 'clubLookup'));
+        // Antar Kota / Antar Provinsi: provinsi + kota/kab se-Indonesia
+        $wilayah = \App\Support\Wilayah::kotaPerProvinsi();
+
+        return view('lomba.form_a1_kontingen', compact('kontingen', 'listKota', 'isKontingenSaved', 'clubLookup', 'wilayah'));
     }
 
     // ── Form Nama Atlet ───────────────────────────────────────────
@@ -288,6 +291,11 @@ class LombaController extends Controller
             'nama_wilayah'   => 'required_if:jnsKompetisi,K',
             'provinsi'       => 'required',
         ]);
+        // Antar kota: kota/kab harus dari daftar resmi dan cocok dengan provinsinya
+        if ($request->jnsKompetisi === 'K'
+            && !\App\Support\Wilayah::valid($request->provinsi, (string) $request->jenis, (string) $request->nama_wilayah)) {
+            return back()->withInput()->with('error', 'Pilih kota/kabupaten dari daftar, sesuai provinsinya.');
+        }
         $kontingen = Kontingen::updateOrCreate(
             [$resolved['id_col'] => $resolved['user_id']],
             [
@@ -573,8 +581,12 @@ class LombaController extends Controller
             ->where('NOMOR', 'Estafet')
             ->first();
 
+        // Kolom GENDER hanya 2 huruf. Sama seperti VB6 (FormA3Estafet): tim Mix
+        // disimpan GENDER = 'Pa' + GENDERMIX = '1'.
+        $isMix = $request->gender === 'Mix';
         $data = [
-            'GENDER'     => $request->gender,
+            'GENDER'     => $isMix ? 'Pa' : $request->gender,
+            'GENDERMIX'  => $isMix ? '1' : '0',
             'KU'         => strtoupper(trim($request->ku)),
             'NAMAATLET'  => $teamName,
             'ASAL'       => $asal,
@@ -620,6 +632,7 @@ class LombaController extends Controller
                 }
             }
             $existing->GENDER = $data['GENDER'];
+            $existing->GENDERMIX = $data['GENDERMIX'];
             $existing->KU = $data['KU'];
             $existing->SP = $data['SP'];
             $existing->NOMOR = $data['NOMOR'];
@@ -632,8 +645,94 @@ class LombaController extends Controller
 
     public function deleteA3Entry($id)
     {
-        A3Entry::findOrFail($id)->delete();
+        $entry = A3Entry::findOrFail($id);
+        // Tim estafet dihapus → daftar anggotanya ikut dihapus
+        if ($entry->NOMOR === 'Estafet') {
+            \App\Models\TimEstafet::where('ASAL', $entry->ASAL)->where('NAMATIM', $entry->NAMAATLET)->delete();
+        }
+        $entry->delete();
         return redirect()->back()->with('success', 'Entry A3 berhasil dihapus.');
+    }
+
+    // ── Anggota Tim Estafet ────────────────────────────────────────
+    // Tiap tim di tiap nomor estafet: 4 perenang + 2 cadangan, dipilih dari
+    // atlet yang sudah terdaftar di nomor perorangan (aturan: App\Support\EstafetAnggota).
+    public function anggotaEstafet()
+    {
+        $resolved = $this->resolveUser();
+        if (!$resolved) return redirect()->route('lomba.login')->with('error', 'Silakan login dulu.');
+        $kontingen = Kontingen::where($resolved['id_col'], $resolved['user_id'])->first();
+        if (!$kontingen) return redirect()->route('lomba.form_a1')->with('error', 'Isi data kontingen dulu.');
+        $asal = $this->buildAsal($kontingen);
+
+        $status = \App\Support\EstafetAnggota::status($asal);
+        $layak = \App\Support\EstafetAnggota::atletLayak($asal);
+
+        return view('lomba.anggota_estafet', compact('kontingen', 'status', 'layak'));
+    }
+
+    public function saveAnggotaEstafet(Request $request)
+    {
+        $resolved = $this->resolveUser();
+        if (!$resolved) return redirect()->back()->with('error', 'Unauthorized.');
+        $kontingen = Kontingen::where($resolved['id_col'], $resolved['user_id'])->first();
+        if (!$kontingen) return redirect()->back()->with('error', 'Kontingen not found.');
+        $asal = $this->buildAsal($kontingen);
+
+        $request->validate([
+            'key'       => 'required|string|max:120',
+            'anggota'   => 'required|array',
+            'anggota.*' => 'nullable|integer',
+        ]);
+
+        // Nomor estafet harus milik kontingen ini (dicari dari A3, bukan dari input)
+        $nomor = collect(\App\Support\EstafetAnggota::daftarNomor($asal))->firstWhere('key', $request->key);
+        if (!$nomor) {
+            return redirect()->route('lomba.anggota_estafet')->with('error', 'Nomor estafet tidak ditemukan. Isi dulu waktunya di A3 Estafet.');
+        }
+
+        $ids = [];
+        for ($i = 1; $i <= \App\Support\EstafetAnggota::JUMLAH_SLOT; $i++) {
+            $v = $request->input("anggota.$i");
+            $ids[$i] = $v ? (int) $v : null;
+        }
+        $layak = \App\Support\EstafetAnggota::atletLayak($asal);
+        $salah = \App\Support\EstafetAnggota::cek($nomor, $ids, $layak);
+        if ($salah) {
+            return redirect()->to(route('lomba.anggota_estafet') . '#n' . md5($nomor['key']))
+                ->withInput()->with('error', "{$nomor['tim']} — {$nomor['gaya']}: " . implode(' ', $salah))
+                ->with('gagal_key', $nomor['key']);
+        }
+
+        $data = [
+            'NAMACLUB'   => $this->buildNamaClub($kontingen),
+            'GAYA'       => $nomor['gaya'],
+            'created_by' => $resolved['user_id'],
+        ];
+        foreach ($ids as $i => $id) {
+            $data["IDATLET{$i}"] = $id;
+            $data["NAMAATLET{$i}"] = $id ? $layak[$id]['nama'] : null;
+        }
+        \App\Models\TimEstafet::updateOrCreate(
+            ['ASAL' => $asal, 'NAMATIM' => $nomor['tim'], 'PREFIX' => $nomor['prefix'], 'JARAK' => $nomor['jarak']],
+            $data
+        );
+
+        return redirect()->to(route('lomba.anggota_estafet') . '#n' . md5($nomor['key']))
+            ->with('success', "Anggota {$nomor['tim']} — {$nomor['gaya']} berhasil disimpan.");
+    }
+
+    public function deleteAnggotaEstafet($id)
+    {
+        $resolved = $this->resolveUser();
+        if (!$resolved) return redirect()->back()->with('error', 'Unauthorized.');
+        $kontingen = Kontingen::where($resolved['id_col'], $resolved['user_id'])->first();
+        if (!$kontingen) return redirect()->back()->with('error', 'Kontingen not found.');
+
+        // Hanya boleh menghapus milik kontingen sendiri
+        \App\Models\TimEstafet::where('id', $id)->where('ASAL', $this->buildAsal($kontingen))->delete();
+
+        return redirect()->route('lomba.anggota_estafet')->with('success', 'Daftar anggota tim dihapus.');
     }
 
     // ── Proses Form A3 ─────────────────────────────────────────────
@@ -684,7 +783,7 @@ class LombaController extends Controller
             if ($category === 'estafet') {
                 $estafetDetails[] = [
                     'nama'   => $entry->NAMAATLET,
-                    'gender' => $entry->GENDER,
+                    'gender' => $entry->GENDERMIX === '1' ? 'Mix' : $entry->GENDER,
                     'ku'     => $entry->KU,
                     'sp'     => $entry->SP,
                     'entries' => $gayaList,
@@ -700,9 +799,13 @@ class LombaController extends Controller
             }
         }
 
+        // Anggota tim estafet: ditampilkan, dan harus lengkap & benar sebelum bisa diproses
+        $anggotaEstafet = \App\Support\EstafetAnggota::status($asal);
+        $masalahEstafet = \App\Support\EstafetAnggota::masalah($asal);
+
         return view('lomba.proses_form_a3', compact(
             'kontingen', 'a3Count', 'atletCount', 'pesertaEmailCount', 'event',
-            'peroranganDetails', 'estafetDetails'
+            'peroranganDetails', 'estafetDetails', 'anggotaEstafet', 'masalahEstafet'
         ));
     }
 
@@ -715,6 +818,13 @@ class LombaController extends Controller
         $asal = $this->buildAsal($kontingen);
         $event = MstEvent::first();
         if (!$event) return redirect()->back()->with('error', 'Data event belum diisi.');
+
+        // Anggota estafet wajib lengkap, dan semuanya terdaftar di nomor perorangan
+        $masalahEstafet = \App\Support\EstafetAnggota::masalah($asal);
+        if ($masalahEstafet) {
+            return redirect()->route('lomba.proses')->with('error',
+                'Form A3 belum bisa diproses: data anggota estafet belum lengkap / belum benar. Perbaiki di tab Anggota Estafet.');
+        }
 
         DB::beginTransaction();
         try {
@@ -888,19 +998,28 @@ class LombaController extends Controller
                 $writer = new Xlsx($spreadsheet);
                 $writer->save($excelPath);
 
-                // ── Step 5: Send email ────────────────────────────────
+                // ── Step 4b: File terpisah berisi anggota tim estafet ──
+                $lampiranTambahan = [];
+                $anggotaFile = $this->buatExcelAnggotaEstafet($asal, $event, $excelDir, $namaKontingenClean);
+                if ($anggotaFile) {
+                    $lampiranTambahan[] = $anggotaFile;
+                }
+
+                // ── Step 5: Send email (Form A3 + anggota estafet, satu email) ──
                 try {
                     Mail::to('it.possijatim@gmail.com')->send(new FormA3Mail(
                         namaKontingen: $kontingen->nama_kontingen,
                         excelPath: $excelPath,
                         excelFilename: $excelFilename,
+                        lampiranTambahan: $lampiranTambahan,
                     ));
                 } catch (\Exception $emailErr) {
                     \Log::error('Gagal kirim email FORM A3: ' . $emailErr->getMessage());
                 }
 
                 return redirect()->route('lomba.proses')
-                    ->with('success', "Proses Form A3 selesai! {$insertCount} entry berhasil diproses. File Excel telah dikirim ke panitia.");
+                    ->with('success', "Proses Form A3 selesai! {$insertCount} entry berhasil diproses. File Excel"
+                        . ($lampiranTambahan ? ' (Form A3 + Anggota Estafet)' : '') . ' telah dikirim ke panitia.');
             } catch (\Exception $excelErr) {
                 \Log::error('Gagal generate Excel FORM A3: ' . $excelErr->getMessage());
                 return redirect()->route('lomba.proses')
@@ -910,6 +1029,74 @@ class LombaController extends Controller
             DB::rollBack();
             return redirect()->back()->with('error', 'Gagal memproses: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * File Excel terpisah: anggota tim estafet. Sheet "Anggota" = satu baris per perenang
+     * (mudah diolah panitia), sheet "Ringkasan Tim" = satu baris per tim per nomor.
+     * Mengembalikan ['path' => ..., 'nama' => ...] atau null bila tidak ada nomor estafet.
+     */
+    private function buatExcelAnggotaEstafet(string $asal, $event, string $dir, string $namaKontingenClean): ?array
+    {
+        $status = \App\Support\EstafetAnggota::status($asal);
+        if (!$status) {
+            return null;
+        }
+
+        $book = new Spreadsheet();
+
+        // Sheet 1: satu baris per anggota
+        $sh = $book->getActiveSheet();
+        $sh->setTitle('Anggota');
+        $sh->fromArray(['No', 'KDEVENT', 'NAMAEVENT', 'ASAL', 'NAMACLUB', 'NAMATIM', 'GENDERTIM', 'KUTIM', 'SP', 'GAYA', 'DAFTAR',
+            'URUT', 'STATUS', 'NAMAATLET', 'GENDER', 'KU', 'NONISDA', 'TGLLAHIR'], null, 'A1');
+        $r = 2;
+        foreach ($status as $n) {
+            foreach ($n['anggota'] as $i => $a) {
+                if (!$a) continue;
+                $sh->fromArray([$r - 1, $event->KDEVENT, $event->NAMAEVENT, $asal, $n['tim_row']->NAMACLUB ?? $asal, $n['tim'],
+                    $n['gender'], $n['ku'], $n['sp'], $n['gaya'], $n['waktu'], $i,
+                    $i <= \App\Support\EstafetAnggota::JUMLAH_INTI ? 'INTI' : 'CADANGAN',
+                    $a['nama'], $a['gender'], $a['ku']], null, 'A' . $r);
+                $sh->setCellValueExplicit('Q' . $r, (string) ($a['nonias'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                if (!empty($a['tgllahir'])) {
+                    $sh->setCellValue('R' . $r, Date::PHPToExcel(\Carbon\Carbon::parse($a['tgllahir'])));
+                }
+                $r++;
+            }
+        }
+        if ($r > 2) {
+            $sh->getStyle('R2:R' . ($r - 1))->getNumberFormat()->setFormatCode('dd/mm/yyyy');
+        }
+
+        // Sheet 2: satu baris per tim per nomor
+        $s2 = $book->createSheet();
+        $s2->setTitle('Ringkasan Tim');
+        $head = ['No', 'NAMATIM', 'GENDER', 'KU', 'GAYA', 'DAFTAR'];
+        for ($i = 1; $i <= \App\Support\EstafetAnggota::JUMLAH_SLOT; $i++) {
+            $head[] = strtoupper(\App\Support\EstafetAnggota::labelSlot($i));
+        }
+        $s2->fromArray($head, null, 'A1');
+        foreach ($status as $k => $n) {
+            $baris = [$k + 1, $n['tim'], $n['gender'], $n['ku'], $n['gaya'], $n['waktu']];
+            foreach ($n['anggota'] as $a) {
+                $baris[] = $a['nama'] ?? '';
+            }
+            $s2->fromArray($baris, null, 'A' . ($k + 2));
+        }
+
+        foreach ([$sh, $s2] as $sheet) {
+            $sheet->getStyle('A1:' . $sheet->getHighestColumn() . '1')->getFont()->setBold(true);
+            foreach (range(1, \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($sheet->getHighestColumn())) as $c) {
+                $sheet->getColumnDimensionByColumn($c)->setAutoSize(true);
+            }
+        }
+        $book->setActiveSheetIndex(0);
+
+        $nama = 'FORM_A3_Anggota_Estafet - ' . $namaKontingenClean . '.xlsx';
+        (new Xlsx($book))->save($dir . '/' . $nama);
+
+        return ['path' => $dir . '/' . $nama, 'nama' => $nama];
     }
 
     // ── Shared biaya calculation ────────────────────────────────────
