@@ -138,11 +138,27 @@
 <td>{{ $e->ESTSUB400SS ? $e->ESTSUB400MM . ':' . $e->ESTSUB400SS . '.' . $e->ESTSUB400HS : '-' }}</td>
 <td>{{ $e->ESTMONM200SS ? $e->ESTMONM200MM . ':' . $e->ESTMONM200SS . '.' . $e->ESTMONM200HS : '-' }}</td>
 <td>{{ $e->ESTMONM400SS ? $e->ESTMONM400MM . ':' . $e->ESTMONM400SS . '.' . $e->ESTMONM400HS : '-' }}</td>
-<td>
-<form method="POST" action="{{ route('lomba.a3.delete', $e->IDA3P) }}" class="d-inline" onsubmit="return confirm('Hapus entry ini?');">
+<td class="text-nowrap">
+@php $gayaTim = \App\Http\Controllers\LombaController::gayaEstafetTerisi($e); @endphp
+@if(count($gayaTim) > 1)
+{{-- Tim di beberapa gaya: pilih dulu gaya yang akan dihapus --}}
+<form method="POST" action="{{ route('lomba.a3.delete', $e->IDA3P) }}" class="d-flex gap-1 hapus-gaya">
+@csrf @method('DELETE')
+<select name="gaya" class="form-select form-select-sm" required style="min-width:190px">
+<option value="">-- pilih gaya yg dihapus --</option>
+@foreach($gayaTim as $kunci => $label)
+<option value="{{ $kunci }}">{{ $label }}</option>
+@endforeach
+<option value="SEMUA">Semua gaya tim ini</option>
+</select>
+<button class="btn btn-outline-danger btn-sm" title="Hapus gaya terpilih"><i class="bi bi-trash"></i></button>
+</form>
+@else
+<form method="POST" action="{{ route('lomba.a3.delete', $e->IDA3P) }}" class="d-inline" onsubmit="return confirm('Hapus tim {{ $e->NAMAATLET }}{{ $gayaTim ? ' (' . reset($gayaTim) . ')' : '' }}?');">
 @csrf @method('DELETE')
 <button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i></button>
 </form>
+@endif
 </td>
 </tr>
 @endforeach
@@ -285,6 +301,13 @@ $(document).ready(function() {
     });
 
     // Hook form submit: inject time field names
+    // Hapus gaya tertentu: wajib pilih gaya, lalu konfirmasi dengan nama gayanya
+    $('.hapus-gaya').on('submit', function() {
+        var $opt = $(this).find('select[name=gaya] option:selected');
+        if (!$opt.val()) { alert('Pilih gaya yang akan dihapus.'); return false; }
+        return confirm('Hapus ' + $opt.text() + '?');
+    });
+
     // hanya form entri waktu (bukan tombol Hapus / form lain di halaman)
     $('#formEntriA3').on('submit', function() {
         var prefix = $('#gayaPrefix').val();

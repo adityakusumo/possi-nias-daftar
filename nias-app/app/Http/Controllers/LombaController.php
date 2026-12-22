@@ -576,14 +576,21 @@ class LombaController extends Controller
 
         $teamName = strtoupper(trim($request->nama_team));
 
-        $existing = A3Entry::where('ASAL', $asal)
-            ->where('NAMAATLET', $teamName)
-            ->where('NOMOR', 'Estafet')
-            ->first();
-
         // Kolom GENDER hanya 2 huruf. Sama seperti VB6 (FormA3Estafet): tim Mix
         // disimpan GENDER = 'Pa' + GENDERMIX = '1'.
         $isMix = $request->gender === 'Mix';
+
+        // Satu baris A3 = satu tim (nama + KU + gender); tiap gaya = kolom waktunya.
+        // Nama tim yang sama boleh dipakai lagi di gaya lain:
+        //  - KU & gender sama  -> gaya ditambahkan ke baris yang sudah ada
+        //  - KU / gender beda  -> baris baru (tidak menimpa KU/gender tim lama)
+        $existing = A3Entry::where('ASAL', $asal)
+            ->where('NAMAATLET', $teamName)
+            ->where('NOMOR', 'Estafet')
+            ->where('KU', strtoupper(trim($request->ku)))
+            ->where('GENDER', $isMix ? 'Pa' : $request->gender)
+            ->where('GENDERMIX', $isMix ? '1' : '0')
+            ->first();
         $data = [
             'GENDER'     => $isMix ? 'Pa' : $request->gender,
             'GENDERMIX'  => $isMix ? '1' : '0',
@@ -625,6 +632,24 @@ class LombaController extends Controller
         if (!$hasAnyTime) {
             return redirect()->back()->withInput()->with('error', 'Isi waktu estafet (detik/SS).');
         }
+
+        // Yang tidak boleh: nama tim yang sama 2x di gaya yang sama (baris tim lain
+        // dengan nama ini sudah punya waktu di gaya tsb).
+        foreach (self::ESTAFET_STYLES as [$prefix, $dists, $template]) {
+            foreach ($dists as $dist) {
+                if (($data[$prefix . $dist . 'SS'] ?? '') === '') continue;
+                $bentrok = A3Entry::where('ASAL', $asal)->where('NOMOR', 'Estafet')
+                    ->where('NAMAATLET', $teamName)
+                    ->when($existing, fn ($q) => $q->where('IDA3P', '!=', $existing->IDA3P))
+                    ->where($prefix . $dist . 'SS', '!=', '')->whereNotNull($prefix . $dist . 'SS')
+                    ->first();
+                if ($bentrok) {
+                    return redirect()->back()->withInput()->with('error', 'Tim ' . $teamName . ' sudah terdaftar di '
+                        . sprintf($template, intdiv($dist, 4)) . ' (KU ' . $bentrok->KU . '). Gunakan nama tim lain untuk gaya yang sama.');
+                }
+            }
+        }
+
         if ($existing) {
             foreach ($data as $key => $value) {
                 if ($request->has($key)) {
@@ -643,15 +668,67 @@ class LombaController extends Controller
         return redirect()->back()->withInput()->with('success', 'Data Estafet untuk tim ' . $teamName . ' berhasil disimpan.');
     }
 
-    public function deleteA3Entry($id)
+    public function deleteA3Entry(Request $request, $id)
     {
         $entry = A3Entry::findOrFail($id);
-        // Tim estafet dihapus → daftar anggotanya ikut dihapus
-        if ($entry->NOMOR === 'Estafet') {
-            \App\Models\TimEstafet::where('ASAL', $entry->ASAL)->where('NAMATIM', $entry->NAMAATLET)->delete();
+
+        // Hanya boleh menghapus entry milik kontingen sendiri
+        $resolved = $this->resolveUser();
+        $kontingen = $resolved ? Kontingen::where($resolved['id_col'], $resolved['user_id'])->first() : null;
+        if (!$kontingen || $entry->ASAL !== $this->buildAsal($kontingen)) {
+            return redirect()->back()->with('error', 'Entry tidak ditemukan.');
         }
-        $entry->delete();
-        return redirect()->back()->with('success', 'Entry A3 berhasil dihapus.');
+
+        if ($entry->NOMOR !== 'Estafet') {
+            $entry->delete();
+            return redirect()->back()->with('success', 'Entry A3 berhasil dihapus.');
+        }
+
+        // Estafet: gaya yang terisi di baris tim ini ("PREFIX|JARAK" => label)
+        $gayaTim = self::gayaEstafetTerisi($entry);
+        $pilih = (string) $request->input('gaya', '');
+
+        // Tim dengan lebih dari 1 gaya: wajib memilih gaya mana yang dihapus (atau SEMUA)
+        if (count($gayaTim) > 1 && $pilih === '') {
+            return redirect()->back()->with('error', 'Tim ' . $entry->NAMAATLET . ' terdaftar di beberapa gaya. Pilih gaya yang akan dihapus.');
+        }
+        if ($pilih !== '' && $pilih !== 'SEMUA' && !isset($gayaTim[$pilih])) {
+            return redirect()->back()->with('error', 'Gaya tidak ditemukan pada tim ini.');
+        }
+        $hapus = ($pilih === '' || $pilih === 'SEMUA') ? array_keys($gayaTim) : [$pilih];
+
+        foreach ($hapus as $kunci) {
+            [$prefix, $dist] = explode('|', $kunci);
+            // kosongkan waktu gaya tsb + hapus daftar anggota tim di gaya tsb
+            $entry->{$prefix . $dist . 'MM'} = '';
+            $entry->{$prefix . $dist . 'SS'} = '';
+            $entry->{$prefix . $dist . 'HS'} = '';
+            \App\Models\TimEstafet::where('ASAL', $entry->ASAL)->where('NAMATIM', $entry->NAMAATLET)
+                ->where('PREFIX', $prefix)->where('JARAK', (int) $dist)->delete();
+        }
+
+        // Tidak ada gaya tersisa -> baris tim dihapus
+        if (count($hapus) >= count($gayaTim)) {
+            $entry->delete();
+            return redirect()->back()->with('success', 'Tim ' . $entry->NAMAATLET . ' berhasil dihapus.');
+        }
+        $entry->save();
+        $label = implode(', ', array_map(fn ($k) => $gayaTim[$k], $hapus));
+        return redirect()->back()->with('success', $label . ' untuk tim ' . $entry->NAMAATLET . ' berhasil dihapus.');
+    }
+
+    /** Gaya estafet yang punya waktu di baris A3 ini: ["PREFIX|JARAK" => "4 x 50 m Estafet Surface"]. */
+    public static function gayaEstafetTerisi($entry): array
+    {
+        $hasil = [];
+        foreach (self::ESTAFET_STYLES as [$prefix, $dists, $template]) {
+            foreach ($dists as $dist) {
+                if (!empty($entry->{$prefix . $dist . 'SS'})) {
+                    $hasil[$prefix . '|' . $dist] = sprintf($template, intdiv($dist, 4));
+                }
+            }
+        }
+        return $hasil;
     }
 
     // ── Anggota Tim Estafet ────────────────────────────────────────
