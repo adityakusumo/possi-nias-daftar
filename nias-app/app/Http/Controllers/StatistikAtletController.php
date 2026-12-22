@@ -124,14 +124,14 @@ class StatistikAtletController extends Controller
         }
 
         $scope    = $isAdmin ? ($request->club ?: 'SemuaClub') : $user->namaclub;
-        $namaFile = 'StatistikAtlet_' . preg_replace('/[^A-Za-z0-9_]/', '_', $event->kdevent . '_' . $scope)
+        $namaFile = 'StatistikAtlet_' . preg_replace('/[^A-Za-z0-9_]+/', '_', $event->namaevent . '_' . $scope)
             . '_' . now()->format('Ymd_His') . '.' . $format;
 
         if ($format === 'xlsx') {
             $tmp = tempnam(sys_get_temp_dir(), 'statistik_xlsx_') . '.xlsx';
             $spreadsheet = new Spreadsheet();
             $sheet = $spreadsheet->getActiveSheet();
-            $sheet->setTitle(substr(preg_replace('/[^A-Za-z0-9 ]/', '', $event->kdevent), 0, 31) ?: 'Statistik');
+            $sheet->setTitle('Statistik Atlet'); // tanpa kode event
             $sheet->fromArray(array_merge([$header], $rows), null, 'A1');
 
             $lastCol = Coordinate::stringFromColumnIndex(count($header));
@@ -194,7 +194,6 @@ class StatistikAtletController extends Controller
         $grafik = $hasil->filter(fn ($h) => $h->hasil && !$h->keterangan)
             ->groupBy('gaya')
             ->map(fn ($baris) => $baris->map(fn ($h) => [
-                'event'   => $h->event->kdevent,
                 'nama'    => $h->event->namaevent,
                 'tanggal' => $h->event->tglmulai?->format('d/m/Y'),
                 'detik'   => $this->keDetik($h->hasil),

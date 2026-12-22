@@ -5,7 +5,7 @@
 <style>
     /* Tombol event: kartu kecil yang bisa diklik */
     .event-btn { min-width: 220px; text-align: left; }
-    .event-btn .event-kode { font-weight: 700; }
+    .event-btn .event-nama { font-weight: 700; }
     /* Kolom nama tetap terlihat saat tabel di-scroll ke samping */
     .statistik-table th.sticky-col,
     .statistik-table td.sticky-col { position: sticky; left: 0; z-index: 1; background: #fff; }
@@ -59,8 +59,8 @@
                 {{-- Klik tombol = buka event itu; filter lain direset --}}
                 <a href="{{ route('nias.statistik', array_filter(['event' => $ev->id, 'club' => request('club')])) }}"
                    class="btn event-btn {{ $event && $event->id === $ev->id ? 'btn-primary' : 'btn-outline-primary' }}">
-                    <div class="event-kode">{{ $ev->kdevent }}</div>
-                    <div class="small">{{ $ev->namaevent }}</div>
+                    {{-- Hanya nama event yang ditampilkan; kode event (mis. GubCup2026) disembunyikan --}}
+                    <div class="event-nama">{{ $ev->namaevent }}</div>
                     <div class="small opacity-75">
                         {{ $ev->tglmulai?->format('d/m/Y') }}{{ $ev->tglakhir && $ev->tglakhir != $ev->tglmulai ? ' – ' . $ev->tglakhir->format('d/m/Y') : '' }}
                         · {{ $jumlahPerEvent[$ev->id] ?? 0 }} atlet

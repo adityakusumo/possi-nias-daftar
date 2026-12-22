@@ -58,7 +58,7 @@
         <div class="viz-root position-relative" id="chartBox">
             <div class="fw-semibold mb-1" id="chartTitle"></div>
             <div class="small text-muted mb-2">Waktu hasil lomba per event — semakin rendah garis, semakin cepat.</div>
-            <svg id="chart" viewBox="0 0 760 300" role="img" aria-labelledby="chartTitle"></svg>
+            <svg id="chart" viewBox="0 0 760 320" role="img" aria-labelledby="chartTitle"></svg>
             <div class="viz-tooltip" id="tooltip"></div>
         </div>
         @endif
@@ -81,7 +81,7 @@
                 <tbody>
                 @forelse($hasil as $h)
                     <tr>
-                        <td class="small"><strong>{{ $h->event->kdevent }}</strong><br><span class="text-muted">{{ $h->event->namaevent }}</span></td>
+                        <td class="small fw-semibold">{{ $h->event->namaevent }}</td>
                         <td class="small text-nowrap">{{ $h->event->tglmulai?->format('d/m/Y') }}</td>
                         <td class="text-nowrap">{{ $h->gaya }}</td>
                         <td class="small">{{ $h->ku }}</td>
@@ -112,7 +112,7 @@
     const svg = document.getElementById('chart');
     const tip = document.getElementById('tooltip');
     const box = document.getElementById('chartBox');
-    const W = 760, H = 300, M = { top: 24, right: 24, bottom: 44, left: 64 };
+    const W = 760, H = 320, M = { top: 24, right: 24, bottom: 64, left: 64 };
     const NS = 'http://www.w3.org/2000/svg';
 
     // 62.34 detik → "01:02.34" (format waktu yang sama dengan hasil lomba)
@@ -126,6 +126,18 @@
         if (text !== undefined) n.textContent = text;
         svg.appendChild(n);
         return n;
+    };
+
+    // Pecah nama event panjang jadi maksimal 2 baris (per kata); sisanya diberi "…"
+    const pecahNama = (nama, maks) => {
+        const kata = (nama || '').split(/\s+/), baris = [''];
+        for (const k of kata) {
+            const cur = baris[baris.length - 1];
+            if (!cur || (cur + ' ' + k).length <= maks) baris[baris.length - 1] = (cur + ' ' + k).trim();
+            else if (baris.length < 2) baris.push(k);
+            else { baris[1] = baris[1].replace(/…?$/, '…'); break; }
+        }
+        return baris;
     };
 
     function draw(gaya) {
@@ -152,10 +164,15 @@
             el('line', { x1: M.left, x2: W - M.right, y1: y(v), y2: y(v), class: 'gridline' });
             el('text', { x: M.left - 8, y: y(v) + 4, 'text-anchor': 'end', class: 'axis-label' }, fmt(v));
         }
-        // Label event di bawah tiap titik
+        // Label di bawah tiap titik: nama event (maks. 2 baris) + tanggal.
+        // Kode event sengaja tidak ditampilkan agar tidak membingungkan.
         pts.forEach((p, i) => {
-            el('text', { x: x(i), y: H - M.bottom + 18, 'text-anchor': 'middle', class: 'axis-label' }, p.event);
-            el('text', { x: x(i), y: H - M.bottom + 33, 'text-anchor': 'middle', class: 'axis-label' }, p.tanggal || '');
+            const baris = pecahNama(p.nama, pts.length > 3 ? 16 : 24);
+            baris.forEach((teks, b) => {
+                const t = el('text', { x: x(i), y: H - M.bottom + 18 + b * 15, 'text-anchor': 'middle', class: 'axis-label' }, teks);
+                t.appendChild(document.createElementNS(NS, 'title')).textContent = p.nama; // nama lengkap saat hover
+            });
+            el('text', { x: x(i), y: H - M.bottom + 18 + baris.length * 15, 'text-anchor': 'middle', class: 'axis-label' }, p.tanggal || '');
         });
 
         // Garis perkembangan waktu
