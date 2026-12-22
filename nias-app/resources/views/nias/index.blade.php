@@ -56,6 +56,10 @@
                 <a href="{{ route('nias.existing') }}" class="btn btn-secondary btn-sm fw-semibold shadow-sm">
                     <i class="bi bi-people me-1"></i>NIAS Jatim yang sudah terdaftar
                 </a>
+                {{-- Statistik Atlet: hasil lomba atlet per event (official: club sendiri saja) --}}
+                <a href="{{ route('nias.statistik') }}" class="btn btn-info btn-sm fw-semibold shadow-sm">
+                    <i class="bi bi-bar-chart-line me-1"></i>Statistik Atlet
+                </a>
                 <a href="{{ route('nias.tutorial') }}" class="btn btn-warning btn-sm fw-semibold shadow-sm">
                     <i class="bi bi-file-earmark-pdf me-1"></i>Tutorial Pengoperasian
                 </a>

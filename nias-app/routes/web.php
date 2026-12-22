@@ -6,6 +6,7 @@ use App\Http\Controllers\WelcomeController;
 use App\Http\Controllers\LombaController;
 use App\Http\Controllers\LombaAuthController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\StatistikAtletController;
 use App\Http\Controllers\UserSettingController;
 use App\Http\Controllers\ForgotPasswordController;
 use App\Http\Controllers\ResetPasswordController;
@@ -155,6 +156,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/nias/{userId}/download-bukti-transfer', [NiasController::class, 'downloadUserBuktiTransferZip'])->name('nias.download-bukti-transfer');
     Route::get('/nias/bukti-transfer/{userId}', [NiasController::class, 'serveBuktiTransfer'])->name('nias.serve-bukti');
     Route::get('/nias/{id}/file/{col}', [NiasController::class, 'serveFile'])->name('nias.file');
+
+    // ── Statistik Atlet: hasil lomba per event (harus sebelum /nias/{id}) ──
+    // Admin lihat semua club; official hanya atlet club-nya (lihat controller).
+    Route::get('/nias/statistik', [StatistikAtletController::class, 'index'])->name('nias.statistik');
+    Route::get('/nias/statistik/export', [StatistikAtletController::class, 'export'])->name('nias.statistik.export');
+    Route::get('/nias/statistik/atlet/{nonias}', [StatistikAtletController::class, 'atlet'])->name('nias.statistik.atlet');
 
     // ── Tutorial PDF (harus didaftarkan sebelum /nias/{id}) ────────
     Route::get('/nias/tutorial', function () {
