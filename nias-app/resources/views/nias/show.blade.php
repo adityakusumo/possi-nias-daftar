@@ -216,14 +216,14 @@
                             </tr>
                             <tr>
                                 <td class="text-muted small">Expired</td>
-                                <td class="{{ $nias->EXPIRED?->isPast() ? 'text-danger fw-semibold' : '' }}">
+                                <td class="{{ \App\Support\Wib::lewat($nias->EXPIRED) ? 'text-danger fw-semibold' : '' }}">
                                     {{ $nias->EXPIRED?->format('d/m/Y') ?? '—' }}
                                 </td>
                             </tr>
                             <tr>
                                 <td class="text-muted small">Tgl Dikirim</td>
                                 <td class="text-success">
-                                    {{ $nias->sent_at?->format('d/m/Y H:i') ?? '—' }}
+                                    {{ \App\Support\Wib::format($nias->sent_at) ?? '—' }}
                                 </td>
                             </tr>
                         </table>
@@ -362,7 +362,7 @@
                                         </td>
                                         <td class="small">{{ $c->NAMACLUB ?? '—' }}</td>
                                         <td class="small">{{ $dobCand?->format('d/m/Y') ?? '—' }}</td>
-                                        <td class="small {{ $expCand && $expCand->isPast() ? 'text-danger' : '' }}">
+                                        <td class="small {{ \App\Support\Wib::lewat($expCand) ? 'text-danger' : '' }}">
                                             {{ $expCand?->format('d/m/Y') ?? '—' }}
                                         </td>
                                     </tr>

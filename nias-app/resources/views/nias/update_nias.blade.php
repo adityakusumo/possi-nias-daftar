@@ -220,7 +220,7 @@
                                 <div class="col-sm-6 text-end">
                                     <strong class="text-primary fs-5">{{ $expiredDate->format('d F Y') }}</strong>
                                     <input type="hidden" name="EXPIRED" value="{{ $expiredDate->format('Y-m-d') }}">
-                                    <input type="hidden" name="TGLDAFTAR" value="{{ now()->format('Y-m-d') }}">
+                                    <input type="hidden" name="TGLDAFTAR" value="{{ \App\Support\Wib::now()->format('Y-m-d') }}">
                                 </div>
                             </div>
                         </div>

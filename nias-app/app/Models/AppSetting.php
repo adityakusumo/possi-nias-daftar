@@ -34,7 +34,7 @@ class AppSetting extends Model
             return false; // Belum diset → tertutup
         }
 
-        $today = Carbon::today();
+        $today = \App\Support\Wib::today(); // jadwal buka/tutup mengikuti tanggal WIB
         return $today->between(Carbon::parse($open), Carbon::parse($close));
     }
 

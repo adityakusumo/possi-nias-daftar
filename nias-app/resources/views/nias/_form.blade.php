@@ -69,7 +69,7 @@
             <input type="date" name="TGLLAHIR"
                    class="form-control @error('TGLLAHIR') is-invalid @enderror"
                    value="{{ old('TGLLAHIR', isset($nias->TGLLAHIR) ? $nias->TGLLAHIR->format('Y-m-d') : '') }}"
-                   max="{{ date('Y-m-d', strtotime('-1 day')) }}" required>
+                   max="{{ \App\Support\Wib::today()->subDay()->format('Y-m-d') }}" required>
             @error('TGLLAHIR')<div class="invalid-feedback">{{ $message }}</div>@enderror
         </div>
 
@@ -287,11 +287,11 @@
     <div class="row g-2 small">
         <div class="col-sm-4">
             <span class="text-secondary">Tanggal Daftar:</span>
-            <strong class="ms-1">{{ now()->format('d/m/Y') }}</strong>
+            <strong class="ms-1">{{ \App\Support\Wib::now()->format('d/m/Y') }}</strong>
         </div>
         <div class="col-sm-4">
             <span class="text-secondary">Masa Berlaku s/d:</span>
-            <strong class="ms-1 text-success">{{ now()->day(28)->addMonth()->addYears(2)->format('d/m/Y') }}</strong>
+            <strong class="ms-1 text-success">{{ \App\Support\Wib::now()->day(28)->addMonth()->addYears(2)->format('d/m/Y') }}</strong>
         </div>
     </div>
 </div>

@@ -553,7 +553,7 @@
                         // Helper sort URL untuk tab akun
                         $akunSortCol = request('sort_akun', 'updated_at');
                         $akunSortDir = request('sort_akun') ? request('dir_akun', 'asc') : 'desc';
-                        $akunSortables = ['nama', 'namaclub', 'email', 'role', 'created_at', 'updated_at'];
+                        $akunSortables = ['nama', 'namaclub', 'email', 'role', 'created_at', 'updated_at', 'last_login_at'];
                         $thAkun = function(string $col, string $label) use ($akunSortCol, $akunSortDir): string {
                             $isActive = $col === $akunSortCol;
                             $nextDir  = ($isActive && $akunSortDir === 'asc') ? 'desc' : 'asc';
@@ -585,6 +585,7 @@
                                     {!! $thAkun('role',       'Role') !!}
                                     {!! $thAkun('created_at', 'Dibuat') !!}
                                     {!! $thAkun('updated_at', 'Diperbarui') !!}
+                                    {!! $thAkun('last_login_at', 'Login Terakhir (WIB)') !!}
                                     <th class="text-center">Aksi</th>
                                 </tr>
                             </thead>
@@ -612,6 +613,11 @@
                                     <td class="small text-muted">
                                         {{ $u->updated_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i') ?? '—' }}
                                     </td>
+                                    {{-- Login terakhir: disimpan UTC, ditampilkan WIB (UTC+7) --}}
+                                    <td class="small {{ $u->last_login_at ? '' : 'text-muted' }}"
+                                        title="{{ $u->last_login_at?->timezone('Asia/Jakarta')->diffForHumans() }}">
+                                        {{ $u->last_login_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i') ?? 'Belum tercatat' }}
+                                    </td>
                                     <td class="text-center" style="white-space:nowrap">
                                         <a href="{{ route('settings.akun.show', $u->id) }}"
                                            class="btn btn-sm btn-outline-primary py-0" title="Detail">
@@ -629,7 +635,7 @@
                                 </tr>
                                 @empty
                                 <tr>
-                                    <td colspan="9" class="text-center text-muted py-4">
+                                    <td colspan="10" class="text-center text-muted py-4">
                                         <i class="bi bi-inbox fs-2 d-block mb-2 opacity-50"></i>
                                         Tidak ada akun ditemukan.
                                     </td>

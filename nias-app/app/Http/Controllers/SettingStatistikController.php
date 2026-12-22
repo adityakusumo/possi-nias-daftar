@@ -59,7 +59,7 @@ class SettingStatistikController extends Controller
         if (!is_dir($folder)) {
             mkdir($folder, 0775, true);
         }
-        $path = $folder . '/' . now()->format('Ymd_His') . '_' . preg_replace('/[^A-Za-z0-9._-]+/', '_', $namaAsli);
+        $path = $folder . '/' . \App\Support\Wib::now()->format('Ymd_His') . '_' . preg_replace('/[^A-Za-z0-9._-]+/', '_', $namaAsli);
 
         try {
             // 1) Simpan sebagai .mdb asli (buka gzip bila dikompres di browser)

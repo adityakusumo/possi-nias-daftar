@@ -215,7 +215,7 @@
                                         <span class="text-muted">—</span>
                                     @endif
                                 </td>
-                                <td class="small {{ $r->EXPIRED?->isPast() ? 'text-danger fw-semibold' : '' }}">
+                                <td class="small {{ \App\Support\Wib::lewat($r->EXPIRED) ? 'text-danger fw-semibold' : '' }}">
                                     {{ $r->EXPIRED?->format('d/m/Y') }}
                                 </td>
                                 <td>
@@ -230,9 +230,9 @@
                                         </span>
                                     @elseif(!$r->is_update && !$r->EXPIRED)
                                         <span class="badge bg-primary">DAFTAR BARU</span>
-                                    @elseif($r->is_update && $r->EXPIRED && $r->EXPIRED->isPast())
+                                    @elseif($r->is_update && \App\Support\Wib::lewat($r->EXPIRED))
                                         <span class="badge badge-expired">EXPIRED</span>
-                                    @elseif($r->is_update && $r->EXPIRED && !$r->EXPIRED->isPast())
+                                    @elseif($r->is_update && $r->EXPIRED && !\App\Support\Wib::lewat($r->EXPIRED))
                                         <span class="badge badge-aktif">AKTIF</span>
                                     @else
                                         <span class="badge bg-secondary">—</span>
@@ -540,7 +540,8 @@
                                     </td>
                                     <td class="small text-success fw-semibold">
                                         <i class="bi bi-check-circle me-1"></i>
-                                        {{ $r->sent_at?->format('d/m/Y H:i') }}
+                                        {{-- waktu kirim dalam WIB --}}
+                                        {{ \App\Support\Wib::format($r->sent_at) }}
                                     </td>
                                     <td>
                                         @php
@@ -944,7 +945,7 @@
                                 <div class="col-sm-6 text-end">
                                     <strong class="text-primary fs-5">{{ $expiredDate->format('d F Y') }}</strong>
                                     <input type="hidden" name="EXPIRED" value="{{ $expiredDate->format('Y-m-d') }}">
-                                    <input type="hidden" name="TGLDAFTAR" value="{{ now()->format('Y-m-d') }}">
+                                    <input type="hidden" name="TGLDAFTAR" value="{{ \App\Support\Wib::now()->format('Y-m-d') }}">
                                 </div>
                             </div>
                         </div>
@@ -1093,7 +1094,7 @@
                                     </span>
                                 </td>
                                 <td class="small">
-                                    {{ $u->updated_at ? $u->updated_at->format('d/m/Y H:i') : '-' }}
+                                    {{ \App\Support\Wib::format($u->updated_at) ?? '-' }}
                                 </td>
                                 @php
                                     // Hitungan NIAS_STRUCT + penyesuaian manual (AppSetting).

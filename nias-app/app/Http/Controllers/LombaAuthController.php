@@ -87,6 +87,8 @@ class LombaAuthController extends Controller
         $niasUser = $this->findNiasUser($email);
         if ($niasUser && Hash::check($request->password, $niasUser->password)) {
             $user = $this->linkNiasUser($niasUser, $email, $user);
+            // Login ke lomba memakai akun NIAS juga dicatat sebagai login akun NIAS
+            \App\Models\User::catatLogin($niasUser->id);
 
             session(['lomba_user_id' => $user->id]);
 

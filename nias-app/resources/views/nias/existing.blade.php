@@ -133,7 +133,7 @@ $thSort = function(string $col, string $label) use ($sortCol, $sortDir, $q): str
 </thead>
 <tbody>
 @forelse($records as $r)
-<tr class="{{ $r->EXPIRED && \Carbon\Carbon::parse($r->EXPIRED)->isPast() ? 'table-danger' : '' }}">
+<tr class="{{ \App\Support\Wib::lewat($r->EXPIRED) ? 'table-danger' : '' }}">
 <td class="text-muted small">{{ $records->firstItem() + $loop->index }}</td>
 <td class="small">{{ $r->NAMACLUB }}</td>
 <td class="fw-semibold">{{ $r->NAMA }}</td>
@@ -151,7 +151,7 @@ $thSort = function(string $col, string $label) use ($sortCol, $sortDir, $q): str
 <td><code class="small">{{ $r->NONIAS ?? '—' }}</code></td>
 <td class="small">{{ $r->JENISDOM ?? '—' }}</td>
 <td class="small">{{ $r->NAMAKOTADOM ?? '—' }}</td>
-<td class="small {{ $r->EXPIRED && \Carbon\Carbon::parse($r->EXPIRED)->isPast() ? 'text-danger fw-semibold' : '' }}">
+<td class="small {{ \App\Support\Wib::lewat($r->EXPIRED) ? 'text-danger fw-semibold' : '' }}">
 {{ $r->EXPIRED ? \Carbon\Carbon::parse($r->EXPIRED)->format('d/m/Y') : '—' }}
 </td>
 </tr>

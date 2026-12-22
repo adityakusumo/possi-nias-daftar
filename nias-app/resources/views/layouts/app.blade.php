@@ -289,7 +289,7 @@
 
     <footer class="text-center">
         <div class="container">
-            &copy; {{ date('Y') }} POSSI Jawa Timur &mdash; Sistem Pendaftaran NIAS
+            &copy; {{ \App\Support\Wib::now()->year }} POSSI Jawa Timur &mdash; Sistem Pendaftaran NIAS
         </div>
     </footer>
 

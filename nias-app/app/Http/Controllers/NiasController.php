@@ -289,7 +289,7 @@ class NiasController extends Controller
 
         // ── Data untuk tab Update NIAS (update form) ──────────────
         $userRole   = $user->role;
-        $expiredDate = now()->day(28)->addMonth()->addYears(2);
+        $expiredDate = \App\Support\Wib::now()->day(28)->addMonth()->addYears(2); // dihitung dari tanggal WIB
 
         $existingNias = NiasExisting::whereNotNull('NONIAS')
             ->select('NONIAS', 'NAMA', 'GENDER', 'TGLLAHIR', 'TPTLAHIR', 'NAMACLUB')
@@ -414,7 +414,7 @@ class NiasController extends Controller
         $clubCode = Nias::$clubCodeLookup[$namaclub] ?? null;
         $domInfo = !empty($validated['NAMAKOTADOM']) ? (Nias::$domisiliLookup[$validated['NAMAKOTADOM']] ?? null) : null;
 
-        $today = Carbon::today();
+        $today = \App\Support\Wib::today(); // hari ini menurut WIB
         $expired = $today->copy()->day(28)->addMonth()->addYears(2);
 
         $folder = 'nias/' . Auth::id();
@@ -430,7 +430,7 @@ class NiasController extends Controller
             $athlete = NiasExisting::where('NONIAS', $validated['NONIAS'])->first();
             if ($athlete && $athlete->EXPIRED) {
                 $expiredDate = Carbon::parse($athlete->EXPIRED);
-                $remainingDays = (int) Carbon::today()->startOfDay()->diffInDays($expiredDate->copy()->startOfDay(), false);
+                $remainingDays = (int) \App\Support\Wib::today()->diffInDays($expiredDate->copy()->startOfDay(), false);
                 if ($remainingDays > self::PERPANJANG_EARLY_DAYS) {
                     return back()->withInput()->withErrors([
                         'NONIAS' => sprintf(
@@ -646,7 +646,7 @@ class NiasController extends Controller
             'KDKOTADOM' => $domInfo[2] ?? null,
             'NAMAKOTADOM' => $validated['NAMAKOTADOM'],
             'MUTASI' => 'P',
-            'LASTMUTASI' => now()->format('Ym'),
+            'LASTMUTASI' => \App\Support\Wib::now()->format('Ym'),
             'file_kk' => $fileKk,
             'file_foto' => $fileFoto,
             'file_akte' => $fileAkte,
@@ -921,7 +921,7 @@ class NiasController extends Controller
         }
 
         $clubSlug = preg_replace('/[^A-Za-z0-9_]/', '_', Auth::user()->namaclub);
-        $timestamp = now()->format('Ymd_His');
+        $timestamp = \App\Support\Wib::now()->format('Ymd_His');
         $baseFilename = "DataNIAS_{$clubSlug}_{$timestamp}";
 
         // ── Buat satu CSV gabungan (Baru + Update) ─────────────────
@@ -1142,7 +1142,7 @@ class NiasController extends Controller
             return redirect()->route('nias.index')->with('error', 'Tidak ada bukti transfer yang bisa diekspor dengan filter saat ini.');
         }
 
-        $timestamp = now()->format('Ymd_His');
+        $timestamp = \App\Support\Wib::now()->format('Ymd_His');
         $tmpZip = tempnam(sys_get_temp_dir(), 'bukti_zip_') . '.zip';
         $zip = new \ZipArchive();
 
@@ -1197,7 +1197,7 @@ class NiasController extends Controller
                 $user->email ?? '-',
                 $user->namaclub ?? '-',
                 $user->role === 'admin' ? 'Admin' : 'Regular',
-                $user->updated_at ? $user->updated_at->format('d/m/Y H:i') : '-',
+                \App\Support\Wib::format($user->updated_at) ?? '-',
                 $newCount,
                 $updateCount,
                 $newCount + $updateCount,
@@ -1223,7 +1223,7 @@ class NiasController extends Controller
         $zip->close();
         @unlink($tmpCsv);
 
-        $filename = 'BuktiTransfer_' . now()->format('Ymd_His') . '.zip';
+        $filename = 'BuktiTransfer_' . \App\Support\Wib::now()->format('Ymd_His') . '.zip';
 
         return response()->download($tmpZip, $filename, ['Content-Type' => 'application/zip'])->deleteFileAfterSend(true);
     }
@@ -1380,7 +1380,7 @@ class NiasController extends Controller
         $userEmail = $user->email;
         $namaclub = $user->namaclub;
         $clubSlug = preg_replace('/[^A-Za-z0-9_]/', '_', $namaclub);
-        $timestamp = now()->format('Ymd_His');
+        $timestamp = \App\Support\Wib::now()->format('Ymd_His');
         $ownerSuffix = $adminSend ? "_USER{$user->id}" : '';
         $baseFilename = "DataNIAS_{$clubSlug}_{$timestamp}{$ownerSuffix}";
 
@@ -1712,7 +1712,7 @@ class NiasController extends Controller
         // active  = belum expired per hari ini
         // expired = sudah expired per hari ini
         // expiring= akan expired dalam N hari ke depan
-        $today = Carbon::today()->toDateString();
+        $today = \App\Support\Wib::today()->toDateString();
         $expiredStatus = $request->get('expired_status', 'all');
 
         if ($expiredStatus === 'active') {
@@ -1723,7 +1723,7 @@ class NiasController extends Controller
             $query->whereNotNull('EXPIRED')->where('EXPIRED', '<', $today);
         } elseif ($expiredStatus === 'expiring') {
             $days = max(1, min((int) $request->get('expiring_days', 30), 3650));
-            $cutoff = Carbon::today()->addDays($days)->toDateString();
+            $cutoff = \App\Support\Wib::today()->addDays($days)->toDateString();
             $query->whereNotNull('EXPIRED')
                 ->where('EXPIRED', '>=', $today)
                 ->where('EXPIRED', '<=', $cutoff);
@@ -1776,7 +1776,7 @@ class NiasController extends Controller
         $rows = [];
         foreach ($records as $i => $r) {
             $expired = $r->EXPIRED ? Carbon::parse($r->EXPIRED) : null;
-            $status = !$expired ? '' : ($expired->isPast() ? 'EXPIRED' : 'AKTIF');
+            $status = !$expired ? '' : (\App\Support\Wib::lewat($expired) ? 'EXPIRED' : 'AKTIF');
 
             $row = [
                 $i + 1,
@@ -1803,7 +1803,7 @@ class NiasController extends Controller
 
         if ($format === 'xlsx') {
             // ── Export XLSX (PhpSpreadsheet — gratis, tanpa biaya tambahan) ──
-            $filename = "DataNIASExisting_{$scopeSlug}_" . now()->format('Ymd_His') . '.xlsx';
+            $filename = "DataNIASExisting_{$scopeSlug}_" . \App\Support\Wib::now()->format('Ymd_His') . '.xlsx';
             $tmpXlsx = tempnam(sys_get_temp_dir(), 'nias_existing_xlsx_') . '.xlsx';
 
             $spreadsheet = new Spreadsheet();
@@ -1828,7 +1828,7 @@ class NiasController extends Controller
         }
 
         // ── Export CSV (delimiter ;, UTF-8 BOM, tanggal m/d/Y) ─────────────
-        $filename = "DataNIASExisting_{$scopeSlug}_" . now()->format('Ymd_His') . '.csv';
+        $filename = "DataNIASExisting_{$scopeSlug}_" . \App\Support\Wib::now()->format('Ymd_His') . '.csv';
 
         $tmpCsv = tempnam(sys_get_temp_dir(), 'nias_existing_csv_');
         $out = fopen($tmpCsv, 'w');
@@ -1875,7 +1875,7 @@ class NiasController extends Controller
 
         $userClub = $user->namaclub;
         $userRole = $user->role;
-        $expiredDate = now()->day(28)->addMonth()->addYears(2);
+        $expiredDate = \App\Support\Wib::now()->day(28)->addMonth()->addYears(2); // dihitung dari tanggal WIB
 
         // 1. Data NONIAS & NAMA untuk tipe yg butuh semua club (update_club, update_all)
         // EXPIRED diikutkan agar mode Perpanjangan bisa cek "masih aktif?" di frontend.

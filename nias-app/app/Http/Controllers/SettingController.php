@@ -61,7 +61,7 @@ class SettingController extends Controller
                       ->withQueryString();
 
         // Data untuk tab Akun — dengan sort
-        $akunSortables = ['nama', 'namaclub', 'email', 'role', 'created_at', 'updated_at'];
+        $akunSortables = ['nama', 'namaclub', 'email', 'role', 'created_at', 'updated_at', 'last_login_at'];
         $requestedAkunSort = request('sort_akun');
         $akunSortCol       = in_array($requestedAkunSort, $akunSortables) ? $requestedAkunSort : 'updated_at';
         $akunSortDir       = in_array($requestedAkunSort, $akunSortables)

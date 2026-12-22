@@ -86,7 +86,7 @@
                     <div class="col-md-6">
                         <label class="form-label small text-muted">Akun Dibuat</label>
                         <div class="form-control bg-light small">
-                            {{ Auth::user()->created_at?->format('d/m/Y H:i') ?? '—' }}
+                            {{ \App\Support\Wib::format(Auth::user()->created_at) ?? '—' }}
                         </div>
                     </div>
 

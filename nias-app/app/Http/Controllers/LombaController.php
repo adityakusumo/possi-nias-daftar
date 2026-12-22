@@ -264,7 +264,7 @@ class LombaController extends Controller
             ->map(function ($a) {
                 $a->is_expired = $a->EXPIRED
                     && $a->EXPIRED !== '0000-00-00'
-                    && \Carbon\Carbon::parse($a->EXPIRED)->isBefore(now()->startOfDay());
+                    && \Carbon\Carbon::parse($a->EXPIRED)->isBefore(\App\Support\Wib::today()); // hari ini menurut WIB
                 return $a;
             });
 
@@ -961,7 +961,7 @@ class LombaController extends Controller
                 'NAMAKOTADOM' => $this->getKotaDom($kontingen),
                 'NAMAPROPDOM' => strtoupper(trim($kontingen->provinsi)),
                 'NAMANEGDOM'  => 'INDONESIA',
-                'NOKWT'       => 'KWT-' . strtoupper(substr($asal, 0, 3)) . date('ym'),
+                'NOKWT'       => 'KWT-' . strtoupper(substr($asal, 0, 3)) . \App\Support\Wib::now()->format('ym'),
             ];
 
             if ($jmlPerorangan > 0) {

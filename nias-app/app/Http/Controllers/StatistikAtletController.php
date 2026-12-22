@@ -89,7 +89,7 @@ class StatistikAtletController extends Controller
         $isAdmin = $user->role === 'admin';
         $format  = $request->get('format', 'xlsx') === 'csv' ? 'csv' : 'xlsx';
         $scope   = $isAdmin ? ($request->club ?: 'SemuaClub') : $user->namaclub;
-        $waktu   = now()->format('Ymd_His');
+        $waktu   = \App\Support\Wib::now()->format('Ymd_His');
 
         // ── Semua event dalam satu file ─────────────────────────────────────
         if ($request->event === 'semua') {
