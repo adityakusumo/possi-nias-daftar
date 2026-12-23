@@ -204,28 +204,35 @@ class LombaController extends Controller
             return redirect()->route('lomba.login')->with('error', 'Silakan login dulu.');
         }
         $kontingen = Kontingen::where($resolved['id_col'], $resolved['user_id'])->first();
-        $listKota = \App\Models\MstKota::orderBy('NAMAKOTA', 'asc')->get();
         $isKontingenSaved = $kontingen ? true : false;
 
-        // Club → JENIS|NAMAKOTA lookup for antar-club auto-fill
-        $clubLookup = DB::table('NIAS')
-            ->whereNotNull('NAMACLUB')
-            ->where('NAMACLUB', '!=', '')
-            ->whereNotIn('NAMACLUB', DB::table('InactiveClub')->select('NAMACLUB'))
-            ->select('NAMACLUB', 'JENIS', 'NAMAKOTA')
-            ->distinct()
-            ->get()
-            ->groupBy('NAMACLUB')
-            ->map(function ($rows) {
-                // Take first match per club
-                $r = $rows->first();
-                return strtoupper(trim($r->JENIS)) . '|' . strtoupper(trim($r->NAMAKOTA));
-            });
-
-        // Antar Kota / Antar Provinsi: provinsi + kota/kab se-Indonesia
+        // Antar Kota / Antar Provinsi / Antar Club: provinsi + kota/kab se-Indonesia
         $wilayah = \App\Support\Wilayah::kotaPerProvinsi();
 
-        return view('lomba.form_a1_kontingen', compact('kontingen', 'listKota', 'isKontingenSaved', 'clubLookup', 'wilayah'));
+        // Antar Club yang domisilinya belum diisi: isi awal dari kota club di NIAS
+        $prefillClub = null;
+        if ($kontingen && $kontingen->jns_kompetisi === 'C' && !$kontingen->jenis_wilayah && $kontingen->nama_kontingen) {
+            $club = DB::table('NIAS')
+                ->whereRaw('UPPER(TRIM(NAMACLUB)) = ?', [strtoupper(trim($kontingen->nama_kontingen))])
+                ->whereNotNull('NAMAKOTA')->where('NAMAKOTA', '!=', '')
+                ->select('JENIS', 'NAMAKOTA')
+                ->first();
+            if ($club) {
+                $jenis = strtoupper(trim($club->JENIS));
+                $nama  = strtoupper(trim($club->NAMAKOTA));
+                // Provinsi: JAWA TIMUR dulu (NIAS Jatim), lalu provinsi lain yang punya kota itu
+                $provs = array_keys($wilayah);
+                usort($provs, fn ($x, $y) => ($y === 'JAWA TIMUR') <=> ($x === 'JAWA TIMUR'));
+                foreach ($provs as $prov) {
+                    if (\App\Support\Wilayah::valid($prov, $jenis, $nama)) {
+                        $prefillClub = ['provinsi' => $prov, 'jenis' => $jenis, 'nama' => $nama];
+                        break;
+                    }
+                }
+            }
+        }
+
+        return view('lomba.form_a1_kontingen', compact('kontingen', 'isKontingenSaved', 'prefillClub', 'wilayah'));
     }
 
     // ── Form Nama Atlet ───────────────────────────────────────────
@@ -285,14 +292,14 @@ class LombaController extends Controller
             return redirect()->route('lomba.login')->with('error', 'Silakan login dulu.');
         }
         $request->validate([
-            'jnsKompetisi'   => 'required|in:K,P',
+            'jnsKompetisi'   => 'required|in:K,P,C',
             'nama_kontingen' => 'required|string',
-            'jenis'          => 'required_if:jnsKompetisi,K',
-            'nama_wilayah'   => 'required_if:jnsKompetisi,K',
+            'jenis'          => 'required_if:jnsKompetisi,K,C',
+            'nama_wilayah'   => 'required_if:jnsKompetisi,K,C',
             'provinsi'       => 'required',
         ]);
-        // Antar kota: kota/kab harus dari daftar resmi dan cocok dengan provinsinya
-        if ($request->jnsKompetisi === 'K'
+        // Antar kota / antar club: kota/kab harus dari daftar resmi dan cocok dengan provinsinya
+        if (in_array($request->jnsKompetisi, ['K', 'C'], true)
             && !\App\Support\Wilayah::valid($request->provinsi, (string) $request->jenis, (string) $request->nama_wilayah)) {
             return back()->withInput()->with('error', 'Pilih kota/kabupaten dari daftar, sesuai provinsinya.');
         }

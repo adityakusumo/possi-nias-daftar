@@ -58,13 +58,21 @@ value="{{ Auth::user()?->namaclub ?? old('nama_kontingen', $kontingen->nama_kont
 </div>
 
 <div id="detail_lokasi">
-@if($jns === 'K')
+@if($jns === 'K' || $jns === 'C')
 @php
-    $provTerpilih = strtoupper(old('provinsi', $kontingen->provinsi ?? 'JAWA TIMUR'));
-    $kotaTerpilih = strtoupper(old('jenis', $kontingen->jenis_wilayah ?? '') . '|' . old('nama_wilayah', $kontingen->nama_wilayah ?? ''));
+    // Antar Club: kontingen = nama club; provinsi + kota/kab = domisili club.
+    // Belum diisi → diisi awal dari data club di NIAS ($prefillClub).
+    $jenisAwal = $kontingen->jenis_wilayah ?? ($prefillClub['jenis'] ?? '');
+    $namaAwal  = $kontingen->nama_wilayah ?? ($prefillClub['nama'] ?? '');
+    $provAwal  = ($kontingen->jenis_wilayah ?? null) ? $kontingen->provinsi : ($prefillClub['provinsi'] ?? ($kontingen->provinsi ?? 'JAWA TIMUR'));
+    $provTerpilih = strtoupper(old('provinsi', $provAwal ?: 'JAWA TIMUR'));
+    $kotaTerpilih = strtoupper(old('jenis', $jenisAwal) . '|' . old('nama_wilayah', $namaAwal));
 @endphp
 {{-- Provinsi + Kota/Kab se-Indonesia (sumber: App\Support\Wilayah — 38 provinsi, 514 kab/kota).
      Daftar kota/kab menyesuaikan provinsi yang dipilih. --}}
+@if($jns === 'C')
+<div class="small text-muted mb-2"><i class="bi bi-geo-alt me-1"></i>Isi provinsi dan kota/kabupaten domisili club.</div>
+@endif
 <div class="mb-3">
     <label class="form-label fw-bold">Provinsi <span class="text-danger">*</span></label>
     <select name="provinsi" id="pilihProvinsi" class="form-select" required>
@@ -88,8 +96,8 @@ value="{{ Auth::user()?->namaclub ?? old('nama_kontingen', $kontingen->nama_kont
     </select>
     <div class="small text-muted mt-1"><i class="bi bi-info-circle me-1"></i>Pilih provinsi dulu; daftar kota/kabupaten menyesuaikan.</div>
 </div>
-<input type="hidden" name="jenis" id="input_jenis_wilayah" value="{{ old('jenis', $kontingen->jenis_wilayah ?? '') }}">
-<input type="hidden" name="nama_wilayah" id="input_nama_wilayah" value="{{ old('nama_wilayah', $kontingen->nama_wilayah ?? '') }}">
+<input type="hidden" name="jenis" id="input_jenis_wilayah" value="{{ old('jenis', $jenisAwal) }}">
+<input type="hidden" name="nama_wilayah" id="input_nama_wilayah" value="{{ old('nama_wilayah', $namaAwal) }}">
 @elseif($jns === 'P')
 @php $provTerpilih = strtoupper(old('provinsi', $kontingen->provinsi ?? 'JAWA TIMUR')); @endphp
 <div class="mb-3">
@@ -99,28 +107,6 @@ value="{{ Auth::user()?->namaclub ?? old('nama_kontingen', $kontingen->nama_kont
 <option value="{{ $prov }}" {{ $provTerpilih === $prov ? 'selected' : '' }}>{{ $prov }}</option>
 @endforeach
 </select>
-</div>
-@else
-<div class="mb-3">
-<label class="form-label fw-bold">Pilih Kabupaten / Kota</label>
-<select id="select_kota_master" class="form-select shadow-sm" disabled>
-<option value="">-- Pilih Wilayah --</option>
-@foreach($listKota as $kota)
-<option value="{{ $kota->ID }}"
-data-jenis="{{ $kota->JENIS }}"
-data-nama="{{ $kota->NAMAKOTA }}"
-{{ (old('nama_wilayah', $kontingen->nama_wilayah ?? '') == $kota->NAMAKOTA) ? 'selected' : '' }}>
-{{ $kota->JENIS }} {{ $kota->NAMAKOTA }}
-</option>
-@endforeach
-</select>
-</div>
-<input type="hidden" name="jenis" id="input_jenis_wilayah" value="{{ old('jenis', $kontingen->jenis_wilayah ?? '') }}">
-<input type="hidden" name="nama_wilayah" id="input_nama_wilayah" value="{{ old('nama_wilayah', $kontingen->nama_wilayah ?? '') }}">
-
-<div class="mb-3">
-<label class="form-label">Provinsi</label>
-<input type="text" name="provinsi" class="form-control bg-light" value="JAWA TIMUR" readonly>
 </div>
 @endif
 </div>
@@ -166,41 +152,13 @@ data-nama="{{ $kota->NAMAKOTA }}"
 </script>
 <script>
 $(document).ready(function() {
-    // Antar Kota: kota/kab terpilih → isi field tersembunyi jenis + nama wilayah
+    // Antar Kota / Antar Club: kota/kab terpilih → isi field tersembunyi jenis + nama wilayah
     $('#pilihKota').on('change', function() {
         let opt = $(this).find(':selected');
         $('#input_jenis_wilayah').val(opt.data('jenis') || '');
         $('#input_nama_wilayah').val(opt.data('nama') || '');
     });
 
-    $('#select_kota_master').on('change', function() {
-        let selected = $(this).find(':selected');
-        $('#input_jenis_wilayah').val(selected.data('jenis') || '');
-        $('#input_nama_wilayah').val(selected.data('nama') || '');
-    });
-
-    // ── Club auto-fill: if kompetisi = C and kontingen has a club name,
-    //     look up the club in NIAS and auto-select the matching kota/kab ──
-    @if(isset($clubLookup) && $kontingen && $kontingen->jns_kompetisi === 'C' && $kontingen->nama_kontingen)
-        var clubName = '{{ addslashes($kontingen->nama_kontingen) }}'.toUpperCase();
-        var lookup = @json($clubLookup);
-        if (lookup[clubName]) {
-            var parts = lookup[clubName].split('|');
-            var jenis = parts[0];
-            var nama  = parts[1];
-            // Find matching option in select
-            $('#select_kota_master option').each(function() {
-                var optJenis = $(this).data('jenis')?.toUpperCase() || '';
-                var optNama  = $(this).data('nama')?.toUpperCase() || '';
-                if (optJenis === jenis && optNama === nama) {
-                    $(this).prop('selected', true);
-                    $('#input_jenis_wilayah').val(jenis);
-                    $('#input_nama_wilayah').val(nama);
-                    return false; // break
-                }
-            });
-        }
-    @endif
 });
 </script>
 @endpush
